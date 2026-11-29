@@ -4,3 +4,4 @@ __pycache__/
 gaze_vector.txt
 app/calibration.json
 app/settings.json
+app/calibration_side.json

@@ -17,6 +17,14 @@
     "volume_repeat_ms": 600,
     "categories_per_page": 4
   },
+  "side": {
+    "columns": 7,
+    "wake": true,
+    "sleep_s": 25,
+    "hysteresis": 0.15,
+    "settle_ms": 300,
+    "memory_ms": 4000
+  },
   "ui": {
     "back": {
       "en": "Back",
@@ -108,6 +116,26 @@
     },
     "muted": {
       "en": "Muted",
+      "th": ""
+    },
+    "tools": {
+      "en": "Tools",
+      "th": ""
+    },
+    "video": {
+      "en": "Video",
+      "th": ""
+    },
+    "side_placeholder": {
+      "en": "Look left or right to choose",
+      "th": ""
+    },
+    "choose": {
+      "en": "Look here to choose",
+      "th": ""
+    },
+    "rest": {
+      "en": "Rest",
       "th": ""
     }
   },

@@ -248,12 +248,88 @@ def _apply_calibration(sample):
         sample["calibrated"] = True
     else:
         sample["calibrated"] = False
+    # side-to-side layout: its own calibration gives a screen x from the yaw alone ("sx")
+    sc = _side
+    if sc is not None and raw is not None:
+        sample["sx"] = _clamp01(sc["fit"]["a"] + sc["fit"]["b"] * raw[0])
     return sample
 
 
 def _calib_public():
     c = _calib
+    out = {"calibrated": False} if c is None else {"calibrated": True, **c["meta"]}
+    out["side"] = _side_public()
+    return out
+
+
+# ---- side-to-side calibration: yaw only -> screen x ----
+# For people who can only move their eyes left and right. The browser asks for three
+# readings (far left, centre, far right). We fit a straight line  x = a + b * yaw.
+# The extremes are whatever the person can comfortably reach, so a small eye movement
+# still covers the whole screen width. Pitch is ignored on purpose.
+_side = None  # {"fit": {"a","b"}, "meta": {...}} or None
+
+
+def _side_path():
+    p = Path(CFG["calib_path"])
+    return p.with_name(p.stem + "_side" + p.suffix)
+
+
+def fit_side(points, w_px):
+    if len(points) < 3:
+        raise ValueError("need at least 3 readings (left, centre, right)")
+    raw = np.array([p["raw"][0] for p in points], dtype=float)  # yaw, radians
+    tgt = np.array([p["target"][0] for p in points], dtype=float)
+    if np.ptp(raw) < 1e-3:
+        raise ValueError("The gaze angle barely changed between the dots. "
+                         "Is the tracker running and following your eye?")
+    order = np.argsort(tgt)
+    steps = np.diff(raw[order])
+    if not (np.all(steps > 0) or np.all(steps < 0)):
+        raise ValueError("The readings are out of order: the centre reading is not between the "
+                         "left and right ones. Redo the dots, looking at each one in turn.")
+
+    def line(r, t):
+        b, a = np.polyfit(r, t, 1)
+        return float(a), float(b)
+
+    n = len(points)
+    loo = np.empty(n)
+    for i in range(n):
+        keep = np.arange(n) != i
+        a, b = line(raw[keep], tgt[keep])
+        loo[i] = abs(a + b * raw[i] - tgt[i]) * 100.0  # % of the screen width
+    a, b = line(raw, tgt)
+    train = np.abs(a + b * raw - tgt) * 100.0
+    range_deg = math.degrees(float(np.ptp(raw)))
+    meta = {
+        "model": "side-linear",
+        "n_points": n,
+        "range_deg": range_deg,
+        "loo_mean_pct": float(loo.mean()),
+        "loo_max_pct": float(loo.max()),
+        "loo_mean_deg": _to_deg(float(loo.mean())),
+        "train_mean_pct": float(train.mean()),
+        "per_point_loo_pct": [float(v) for v in loo],
+        "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    return {"fit": {"a": a, "b": b}, "meta": meta}
+
+
+def _side_public():
+    c = _side
     return {"calibrated": False} if c is None else {"calibrated": True, **c["meta"]}
+
+
+def load_side_calibration():
+    global _side
+    try:
+        c = json.loads(_side_path().read_text())
+        float(c["fit"]["a"]); float(c["fit"]["b"]); float(c["meta"]["range_deg"])
+        _side = c
+        print(f"[calibration] side-to-side loaded (range {c['meta']['range_deg']:.1f} deg)")
+    except (OSError, ValueError, KeyError, TypeError):
+        _side = None
 
 
 def load_calibration():
@@ -275,8 +351,9 @@ def api_calibration_get():
 
 @app.post("/api/calibration")
 def api_calibration_post():
-    """Body: {"points": [{"target": [x, y], "raw": [yaw, pitch]}, ...], "screen": {"w": px, "h": px}}"""
-    global _calib
+    """Body: {"points": [{"target": [x, y], "raw": [yaw, pitch]}, ...], "screen": {"w": px, "h": px}}
+    Add "axis": "x" for the side-to-side layout: only yaw and target x are used (3 or more points)."""
+    global _calib, _side
     data = request.get_json(silent=True) or {}
     try:
         pts = []
@@ -292,6 +369,17 @@ def api_calibration_post():
             raise ValueError("bad screen size")
     except (KeyError, IndexError, TypeError, ValueError):
         return jsonify(error="bad calibration data"), 400
+    if data.get("axis") == "x":  # side-to-side layout: yaw only, kept apart from the grid calibration
+        try:
+            result = fit_side(pts, w_px)
+        except (ValueError, np.linalg.LinAlgError) as e:
+            return jsonify(error=str(e)), 422
+        _side = result
+        try:
+            _side_path().write_text(json.dumps(result, indent=2))
+        except OSError as e:
+            print("[calibration] could not save:", e)
+        return jsonify(_side_public())
     if len(pts) < 4:
         return jsonify(error="need at least 4 calibration points"), 400
     try:
@@ -308,7 +396,14 @@ def api_calibration_post():
 
 @app.delete("/api/calibration")
 def api_calibration_delete():
-    global _calib
+    global _calib, _side
+    if request.args.get("axis") == "x":
+        _side = None
+        try:
+            _side_path().unlink()
+        except OSError:
+            pass
+        return jsonify(_calib_public())
     _calib = None
     try:
         Path(CFG["calib_path"]).unlink()
@@ -474,6 +569,7 @@ def main():
     CFG["screen_w_cm"] = args.screen_width_cm
     CFG["distance_cm"] = args.distance_cm
     load_calibration()
+    load_side_calibration()
 
     if args.gaze_file:
         threading.Thread(

@@ -290,6 +290,7 @@ body.gaze * { cursor: none !important; }
   border-radius: 8px;
   padding: 6px 14px;
   font: inherit;
+  white-space: nowrap;
 }
 
 #btn-calib { margin-left: auto; }
@@ -532,3 +533,39 @@ body.gaze * { cursor: none !important; }
 .calib-mark.taken.current { border-color: #fbbf24; }
 #calib-actions button.secondary { background: transparent; font-size: clamp(13px, 1.3vw, 17px); padding: 8px 16px; color: #9aa7bd; }
 #calib-actions { align-items: center; }
+
+
+/* ---- side-to-side layout (only the left-right gaze position is used) ----
+   One strip of wide zones runs along the bottom. Which zone is selected depends on x alone. */
+#strip { display: none; gap: var(--gap); min-height: 0; }
+.tile { white-space: pre-line; }
+.tile.sos { background: #7a1f1f; }
+.tile.sos.dwelling { background: #9b2a2a; }
+
+body.side #stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(150px, 40%); }
+body.side #cats, body.side #words, body.side #video-controls { display: none; }
+body.side #strip { display: flex; }
+body.side .bar-btn { display: none; }
+body.side #video-box { width: min(100cqw, calc((100cqh - 1.4em - 2 * var(--gap)) * 16 / 9)); }
+#strip .tile { font-size: clamp(18px, 2.6vw, 42px); }
+#strip .slot { border: 3px dashed #1d2431; border-radius: 18px; }
+#strip .tile.more, #strip .tile.back, #strip .tile.tools { background: #2a3447; }
+#strip .tile.dwelling { background: var(--tile-hover); }
+#strip .tile.picked { background: var(--ok); }
+
+/* the emergency alert in the side layout: message on the right, Cancel is the whole left half
+   (Emergency is the far-right zone, so the glance that raised the alert cannot cancel it) */
+body.side #help-alert { flex-direction: row-reverse; align-items: stretch; gap: 0; }
+body.side #help-text { flex: 1; display: flex; align-items: center; justify-content: center; padding: 4vw; }
+body.side #help-cancel { width: 50vw; height: auto; border-radius: 0; font-size: clamp(30px, 5vw, 72px); }
+
+/* the strip while the person is only watching: just Choose (far left) and Emergency (far right) react */
+#strip.asleep .slot { opacity: 0.35; }
+#strip .tile.wake { background: #1f3b63; }
+/* the video player is an iframe that swallows mouse events: in the side layout it must not, or the zones
+   under the video would not react to the mouse (gaze is not affected) */
+body.side #video-box iframe { pointer-events: none; }
+
+/* narrow zones (7 per screen): long words must shrink, not get cut off */
+#strip .tile { padding: 0 6px; overflow-wrap: anywhere; }
+#strip .tile.sos { font-size: clamp(14px, 1.7vw, 30px); }

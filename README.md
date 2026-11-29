@@ -48,6 +48,7 @@ everything.
 | `python start.py` | server + tracker + browser (gaze mode) |
 | `python start.py --no-tracker` | server + browser only, for testing with the mouse |
 | `python start.py --no-browser` | do not open the browser |
+| `python start.py --side` | open the side-to-side layout, for people who can only look left and right |
 | `python start.py --port 5001` | use another port |
  
 First-time setup, done once per person and device: let the tracker settle for about 20 seconds, check

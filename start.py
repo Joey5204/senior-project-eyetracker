@@ -62,6 +62,8 @@ def main():
     ap.add_argument("--port", type=int, default=5000)
     ap.add_argument("--no-tracker", action="store_true", help="do not start the eye tracker")
     ap.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    ap.add_argument("--side", action="store_true",
+                    help="open the side-to-side layout (for people who can only look left and right)")
     ap.add_argument("--tracker", default=str(TRACKER), help="path to the tracker script")
     args = ap.parse_args()
 
@@ -93,9 +95,13 @@ def main():
             sys.exit("[start] the server did not start (is port %d already in use?). "
                      "Check the messages above." % args.port)
 
-        url = f"http://localhost:{args.port}/"
+        params = []
         if not args.no_tracker:
-            url += "?mode=gaze"
+            params.append("mode=gaze")
+        if args.side:
+            params.append("layout=side")
+        url = f"http://localhost:{args.port}/" + ("?" + "&".join(params) if params else "")
+        if not args.no_tracker:
             print("[start] starting the eye tracker: pick the camera and click Start Camera.")
             tracker = subprocess.Popen([sys.executable, args.tracker], cwd=str(ROOT))
         if not args.no_browser:

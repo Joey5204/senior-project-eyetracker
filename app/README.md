@@ -58,6 +58,12 @@ again. Times are in `vocab.json` under `"dwell"` (milliseconds):
 | `memory_ms` | 15000 | how long unfinished progress is kept |
 | `words_per_page` | 4 | |
 | `categories_per_page` | 4 | categories shown at once on the left, plus a **More** box. Use 0 to show them all |
+| `side.columns` | 7 | zones in the side-to-side strip (4 to 8). The calibration may lower it for one person |
+| `side.wake` | true | the strip sleeps until "Look here to choose" is looked at; the video pauses while it is awake |
+| `side.sleep_s` | 25 | seconds without a selection or a change of zone before it sleeps again |
+| `side.hysteresis` | 0.15 | how far into the next zone the gaze must go before the zone changes (fraction of a zone) |
+| `side.settle_ms` | 300 | a newly entered zone counts only after this long |
+| `side.memory_ms` | 4000 | forgetting time for partial progress in the side layout |
 
 For quick tests, `?dwell=800` sets every box to 800 ms and `?memory=3000` sets the memory time, `?repeat=300` the volume repeat speed.
 
@@ -207,12 +213,73 @@ python app\server.py --gaze-file gaze_vector.txt --screen-width-cm 34 --distance
   the calibration section in `static/app.js` for a longer measurement.
 - Do not run `simulate_gaze.py` and `--gaze-file` together; they overwrite each other.
 
+## Side-to-side layout (only left-right eye movement)
+
+For people who can move their eyes left and right but not reliably up and down. Press **S** (or start with
+`python start.py --side`). The grid is replaced by one **strip of wide zones** along the bottom, and only the
+left-right gaze position decides which zone is looked at. Pitch is ignored, so it does not matter where up and
+down the gaze is.
+
+### Watching or choosing
+
+With only one axis, watching the video and looking at a button are the same thing, so the strip **sleeps**
+until the person asks for it:
+
+- **Asleep (the default).** Only two zones react: **"Look here to choose"** at the far left, and **Emergency** at
+  the far right. Looking at the video, wherever it is, selects nothing.
+- **Awake.** Looking at "Look here to choose" for 1.5 s wakes the strip. **The video is paused while the strip is
+  awake**, and carries on by itself when the strip goes back to sleep.
+- **Back to sleep** after `side.sleep_s` (25 s) with no selection and no change of zone, or at once with
+  **Tools > Rest**. If the person pressed Play or Next on the Video level while awake, the video is left as they
+  set it.
+- Set `"wake": false` in `vocab.json` (or use `?wake=0`) to keep the strip always awake, for example for testing.
+
+### The strip
+
+It shows one level at a time. **Emergency is always the last zone, on every level.**
+
+| Level | Zones |
+|-------|-------|
+| Asleep | Look here to choose, (empty), Emergency |
+| Home | categories, **More** (next group), **Tools**, **Emergency** |
+| Words | the category's words, **More**, **Back**, **Emergency** |
+| Tools | Speak, Clear, Video, Rest, **Back**, **Emergency** |
+| Video | previous, play/pause, next, quieter, louder, **Back**, **Emergency** |
+
+Looking at a zone for its dwell time selects it, exactly as in the grid. Differences:
+
+- **Zones are only left on purpose.** A zone is not left until the gaze is clearly inside the next one
+  (`side.hysteresis`, 0.15 = 15% of a zone), so a gaze resting on a border does not flip back and forth.
+- **Zones the eye merely passes do not count.** A newly entered zone starts counting only after `side.settle_ms`
+  (300 ms), and look time is forgotten after `side.memory_ms` (4 s instead of 15 s), because every look from left
+  to right sweeps across the zones in between.
+- **Emergency.** While the alert shows, **Cancel is the whole left half of the screen**. Emergency is at the far
+  right, so the glance that raised the alert cannot cancel it by itself. Escape and a click also cancel.
+- The sentence is spoken word by word as before.
+
+### Calibrating it
+
+Press **C** while in this layout. It needs only three readings: look **as far left as is comfortable**, then
+**straight ahead**, then **as far right as is comfortable** (Space captures, Space accepts, as in the grid
+calibration). The two extremes are mapped to the left and right ends of the screen, so a small eye movement
+still covers the whole strip. It is saved separately in `calibration_side.json`, so the 9-dot grid calibration is
+not lost.
+
+The result screen reports how far the eyes can move and how steady the gaze is, and chooses the **number of
+zones**: a zone must be at least four times the gaze wobble wide. Wide eye movement gives the designed
+`side.columns` (7). A narrow range gives fewer zones, down to 4, which means more pages of **More**. The chosen
+number is remembered in the browser. `?cols=5` overrides it for a test.
+
+If the three readings are out of order (the centre is not between left and right), the fit is rejected with a
+message instead of producing a nonsense mapping.
+
 ## Keys
 
 | Key | Action |
 |-----|--------|
 | G | switch mouse / gaze input |
-| C | calibrate (9 dots) |
+| C | calibrate (9 dots in the grid layout, 3 readings in the side-to-side layout) |
+| S | switch between the grid and the side-to-side layout |
 | V | choose the videos (caregiver) |
 | Space / R | during calibration: capture or accept / redo the dot |
 | 1-9 | on the result screen: redo that dot |
@@ -220,18 +287,19 @@ python app\server.py --gaze-file gaze_vector.txt --screen-width-cm 34 --distance
 | L | switch language (shown only once Thai labels exist) |
 | F | fullscreen |
 
-URL options: `?mode=gaze`, `?dwell=1500` (ms, all boxes), `?memory=3000` (ms), `?lang=th`, `?nostart=1`.
+URL options: `?mode=gaze`, `?layout=side`, `?cols=5` (zones in the side layout), `?wake=0` (strip always awake), `?sleep=10` (seconds), `?dwell=1500` (ms, all boxes), `?memory=3000` (ms), `?lang=th`, `?nostart=1`.
 
 ## Files
 
 | Path | Purpose |
 |------|---------|
-| `server.py` | Flask server: `/api/gaze` (POST from tracker), `/api/stream` (SSE to browser), `/api/calibration` (GET/POST/DELETE), `/api/vocab`, `/api/video-source` |
+| `server.py` | Flask server: `/api/gaze` (POST from tracker), `/api/stream` (SSE to browser), `/api/calibration` (GET/POST/DELETE; `"axis": "x"` / `?axis=x` for the side-to-side one), `/api/vocab`, `/api/video-source` |
 | `vocab.json` | Categories, words, UI text, dwell times. Edit this to change the vocabulary |
 | `settings.json` | Chosen video playlist (created by the app, do not commit) |
 | `static/` | `index.html`, `style.css`, `app.js` (no external libraries, works offline) |
 | `static/audio/<lang>/<id>.mp3` | One clip per word |
-| `calibration.json` | Saved calibration (created by the app, do not commit) |
+| `calibration.json` | Saved grid calibration (created by the app, do not commit) |
+| `calibration_side.json` | Saved side-to-side calibration (created by the app, do not commit) |
 | `tools/make_audio.py` | Generates the clips (needs internet once) |
 | `tools/simulate_gaze.py` | Fake tracker for testing |
 

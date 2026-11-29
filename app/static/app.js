@@ -1,6 +1,7 @@
 // Eye Communicator front end.
 // Pointer source: mouse (default) or gaze (server-sent events from the tracker).
 // Selection: each target has its own accumulated look time (see the dwell section). Click also selects instantly.
+// Layouts: "grid" (categories | video | words, needs x and y) and "side" (one strip of zones, needs only x).
 
 (() => {
   "use strict";
@@ -13,6 +14,12 @@
     catId: null, // chosen category (stays chosen after a word is picked)
     page: 0,     // page of words shown for that category
     catPage: 0,  // page of categories shown on the left
+    layout: "grid", // or "side": one strip of zones along the bottom, chosen by the left-right gaze position alone
+    sideCols: 6,    // number of zones in the strip (the calibration may lower it)
+    // level: "sleep" (only Choose and Emergency react) | "home" | "words" | "tools" | "video"
+    side: { level: "home", awake: true, resume: false, active: 0, pages: {}, col: -1, since: 0 },
+    sleepS: 25,
+    sideWake: true, // false: the strip is always awake (setting side.wake, or ?wake=0)
     sentence: [],
     mode: "mouse", // or "gaze"
     pointer: { x: -1, y: -1 },
@@ -32,6 +39,7 @@
     active: false, phase: "idle", collecting: false, buffer: [], run: 0,
     asker: null, pending: null, captured: [], recent: [], live: null, liveVec: null,
     cur: 0, reviewCls: "", resultCls: "",
+    axis: "xy", // "xy" = the 3x3 grid, "x" = the three side-to-side readings
   };
 
   // ---------- small helpers ----------
@@ -154,6 +162,7 @@
   }
 
   function renderGrid() {
+    if (state.layout === "side") { renderStrip(); return; }
     renderCats();
     renderWords();
   }
@@ -166,10 +175,208 @@
     btn.textContent = state.lang === "en" ? "\u0e44\u0e17\u0e22" : "English";
   }
 
+  // ---------- side-to-side layout ----------
+  // For people who can only look left and right. One strip of equal zones runs along the bottom and the
+  // left-right gaze position alone says which zone is looked at. The strip shows one "level" at a time:
+  //   home: categories | More | Tools      words: words | More | Back
+  //   tools: Emergency, Speak, Clear, Video | Back      video: previous, play, next, quieter, louder | Back
+  // Tiles that do not fit are paged with a More zone, so a strip with fewer zones just has more pages.
+  const sideLevel = () => state.side.level;
+
+  function goLevel(level) {
+    state.side.level = level;
+    state.side.pages[level] = 0;
+    renderStrip();
+  }
+
+  const volText = (up) => `${up ? "+  " + ui("louder") : "−  " + ui("quieter")}\n${vid.muted ? ui("muted") : vid.level + "%"}`;
+
+  function sideItems(level) {
+    const v = state.vocab;
+    const t = (key, text, cls, kind, act, extra) => Object.assign({ key, text, cls, kind, act }, extra);
+    const sos = t("s:help", ui("help"), "sos", "help", callHelp); // Emergency: always the last zone, on every level
+    if (level === "home") {
+      return {
+        items: v.categories.map((c, i) => t("cat:" + c.id, label(c.label), "cat", "category", () => openCategory(c.id),
+          { hue: Math.round((i * 360) / v.categories.length), current: c.id === state.catId })),
+        trailing: [t("s:tools", ui("tools"), "tools", "nav", () => goLevel("tools")), sos],
+      };
+    }
+    const back = (to) => t("s:back", "◀  " + ui("back"), "back", "nav", () => goLevel(to));
+    if (level === "words") {
+      const cat = v.categories.find((c) => c.id === state.catId);
+      return {
+        items: (cat ? cat.words : []).map((w) => t("word:" + w.id, label(w.label), "word", "word", () => pickWord(w))),
+        trailing: [back("home"), sos],
+      };
+    }
+    if (level === "tools") {
+      const items = [
+        t("s:speak", ui("speak"), "", "speak", speakSentence),
+        t("s:clear", ui("clear"), "", "clear", clearSentence),
+        t("s:video", ui("video"), "", "nav", () => goLevel("video")),
+      ];
+      if (state.sideWake) items.push(t("s:rest", ui("rest"), "", "nav", goSleep)); // back to the video
+      return { items, trailing: [back("home"), sos] };
+    }
+    return { // video
+      items: [
+        t("s:vprev", "◀◀", "", "video", () => stepVideo(-1)),
+        t("s:vplay", "▶ ❚❚", "", "video", togglePlay),
+        t("s:vnext", "▶▶", "", "video", () => stepVideo(1)),
+        t("s:vdown", volText(false), "", "volume", () => stepVolume(-1), { repeat: true }),
+        t("s:vup", volText(true), "", "volume", () => stepVolume(1), { repeat: true }),
+      ],
+      trailing: [back("tools"), sos],
+    };
+  }
+
+  function renderStrip() {
+    const box = $("#strip");
+    box.textContent = "";
+    box.classList.toggle("asleep", sideLevel() === "sleep");
+    const C = state.sideCols;
+    const level = sideLevel();
+    if (level === "sleep") { // watching: only the far-left Choose zone and the far-right Emergency zone react
+      const mk = (it) => { const b = makeTile(it.key, it.text, it.cls, it.kind, it.act); box.appendChild(b); };
+      mk({ key: "s:wake", text: "\u25C0  " + ui("choose"), cls: "wake", kind: "nav", act: wake });
+      for (let i = 2; i < C; i++) { const d = document.createElement("div"); d.className = "slot"; box.appendChild(d); }
+      mk({ key: "s:help", text: ui("help"), cls: "sos", kind: "help", act: callHelp });
+      return;
+    }
+    const { items, trailing } = sideItems(level);
+    const room = C - trailing.length;              // zones left for items (and More, if needed)
+    const paged = items.length > room;
+    const per = paged ? Math.max(1, room - 1) : room;
+    const pages = paged ? Math.ceil(items.length / per) : 1;
+    const page = (state.side.pages[level] || 0) % pages;
+    const shown = items.slice(page * per, page * per + per);
+    const add = (it) => {
+      const b = makeTile(it.key, it.text, it.cls, it.kind, it.act, it.hue);
+      if (it.repeat) b.dataset.repeat = "1";
+      if (it.current) b.classList.add("current");
+      box.appendChild(b);
+    };
+    const slot = () => { const d = document.createElement("div"); d.className = "slot"; box.appendChild(d); };
+    shown.forEach(add);
+    for (let i = shown.length; i < per; i++) slot();
+    if (paged) {
+      add({ key: "s:more", text: `${ui("more")}  ${page + 1}/${pages}  ▶`, cls: "more", kind: "nav",
+            act: () => { state.side.pages[level] = page + 1; renderStrip(); } });
+    }
+    trailing.forEach(add);
+  }
+
+  // Which zone is looked at. A zone is only left once the gaze is clearly (hysteresis) inside the next
+  // one, so a gaze resting near a border does not flip back and forth. A newly entered zone counts only
+  // after settle_ms, so the zones the eye merely passes on its way do not collect look time.
+  function sideTarget() {
+    const x = state.pointer.x;
+    const strip = $("#strip");
+    const n = strip.children.length;
+    const sd = state.side;
+    if (x < 0 || !n) { sd.col = -1; return null; }
+    const r = strip.getBoundingClientRect();
+    const zw = r.width / n;
+    const raw = Math.min(n - 1, Math.max(0, Math.floor((x - r.left) / zw)));
+    const hys = (state.vocab.side && state.vocab.side.hysteresis) || 0;
+    let col = sd.col;
+    if (col < 0 || col >= n) col = raw;
+    else if (raw !== col) {
+      const left = r.left + col * zw;
+      if (x < left - hys * zw || x > left + zw + hys * zw) col = raw;
+    }
+    if (col !== sd.col) { sd.col = col; sd.since = performance.now(); sd.active = sd.since; }
+    if (performance.now() - sd.since < ((state.vocab.side && state.vocab.side.settle_ms) || 0)) return null;
+    const el = strip.children[col];
+    return el && el.classList.contains("target") ? el : null;
+  }
+
+  // The one place that says what is being looked at, for either layout.
+  function pointerTarget() {
+    if (state.layout !== "side") return targetAt(state.pointer.x, state.pointer.y);
+    // while the emergency alert is up there is no vertical aiming, so Cancel is a whole half of the screen
+    // Cancel is the left half of the alert: Emergency is the far-right zone, so the glance that raised the
+    // alert cannot cancel it by itself.
+    if (help.on) {
+      const c = $("#help-cancel");
+      return state.pointer.x >= 0 && state.pointer.x <= c.getBoundingClientRect().right ? c : null;
+    }
+    return sideTarget();
+  }
+
+  // ---- wake / sleep: the strip only reacts while awake, so watching the video selects nothing ----
+  function videoPlaying() {
+    if (!vid.ready) return false;
+    try { const st = vid.player.getPlayerState(); return st === 1 || st === 3; } catch (e) { return false; }
+  }
+
+  function wake() {
+    const sd = state.side;
+    sd.resume = videoPlaying();   // pause the video while the person chooses, and remember to carry on
+    if (sd.resume) { try { vid.player.pauseVideo(); } catch (e) { /* ignore */ } }
+    sd.awake = true;
+    sd.level = "home";
+    sd.pages = {};
+    sd.active = performance.now();
+    renderStrip();
+  }
+
+  // Go back to watching. If the video was playing when the strip woke up (and the person did not touch the
+  // video buttons since), it carries on.
+  function sleepNow() {
+    const sd = state.side;
+    if (sd.resume && !help.on) { try { vid.player.playVideo(); } catch (e) { /* ignore */ } }
+    sd.resume = false;
+    sd.awake = false;
+    sd.level = "sleep";
+    sd.pages = {};
+  }
+
+  function goSleep() {
+    sleepNow();
+    renderStrip();
+    // the gaze may be resting on the new tile (Choose): it must leave that spot first
+    const now = pointerTarget();
+    state.blockedPos = now ? now.dataset.pos : state.blockedPos;
+    state.lockUntil = performance.now() + 700;
+    resetProgress();
+  }
+
+  // No selection and no change of zone for side.sleep_s: the person is just watching.
+  function checkSleep(now) {
+    const sd = state.side;
+    if (state.layout !== "side" || !state.sideWake || !sd.awake || help.on) return;
+    const idle = state.sleepS * 1000;
+    if (now - sd.active > idle) goSleep();
+  }
+
+  function setLayout(layout) {
+    if (state.layout === "side" && state.side.awake && state.sideWake) sleepNow(); // let the video go on
+    state.layout = layout === "side" ? "side" : "grid";
+    store.set("layout", state.layout);
+    document.body.classList.toggle("side", state.layout === "side");
+    $("#btn-layout").textContent = state.layout === "side" ? "Grid layout (S)" : "Side-to-side (S)";
+    resetSide();
+    state.side.col = -1;
+    resetProgress();
+    renderGrid();
+    refreshCalibStatus();
+  }
+
+  function resetSide() {
+    state.side.pages = {};
+    state.side.awake = !state.sideWake;
+    state.side.level = state.sideWake ? "sleep" : "home";
+    state.side.resume = false;
+    state.side.active = performance.now();
+  }
+
   // ---------- actions ----------
   function openCategory(id) {
     state.catId = id;
     state.page = 0;
+    if (state.layout === "side") { state.side.level = "words"; state.side.pages.words = 0; }
     renderGrid();
   }
 
@@ -245,6 +452,12 @@
   // so old glances cannot trigger a surprise selection later.
   const dw = { acc: new Map(), last: new Map(), prevT: 0 };
 
+  // In the side layout every look from left to right sweeps across the zones in between, so look time is forgotten sooner.
+  function memoryMs() {
+    const sv = state.vocab.side;
+    return state.layout === "side" && sv && sv.memory_ms ? sv.memory_ms : state.dwellCfg.memory_ms;
+  }
+
   function needMs(el) {
     return state.dwellCfg[el.dataset.kind] || 3000;
   }
@@ -267,13 +480,14 @@
   function fire(el) {
     if (!el._act) return;
     const pos = el.dataset.pos;
+    state.side.active = performance.now();
     resetProgress();
     el.classList.add("picked");
     setTimeout(() => el.classList.remove("picked"), 250);
     el._act();
     // After the action (and any re-render), the pointer may sit on a new tile.
     // Require the pointer to leave that spot before anything can fire again.
-    const now = targetAt(state.pointer.x, state.pointer.y);
+    const now = pointerTarget();
     state.blockedPos = now ? now.dataset.pos : pos;
     state.lockUntil = performance.now() + 700;
   }
@@ -311,8 +525,9 @@
     const hideDot = gazeStale || (cal.active && cal.phase !== "done");
     if (cal.active) hudTick(now);
     $("#gaze-dot").style.visibility = hideDot ? "hidden" : "visible";
-    const el = state.started && !gazeStale && !cal.active ? targetAt(state.pointer.x, state.pointer.y) : null;
+    const el = state.started && !gazeStale && !cal.active ? pointerTarget() : null;
     const pos = el ? el.dataset.pos : null;
+    checkSleep(now);
 
     if (state.blockedPos !== null && pos !== state.blockedPos) state.blockedPos = null;
 
@@ -323,7 +538,7 @@
       dw.last.set(pos, now);
     }
     for (const [k, t] of dw.last) {
-      if (now - t > state.dwellCfg.memory_ms) { dw.last.delete(k); dw.acc.delete(k); }
+      if (now - t > memoryMs()) { dw.last.delete(k); dw.acc.delete(k); }
     }
     paintProgress(current);
     if (current && dw.acc.get(pos) >= needMs(current)) {
@@ -357,6 +572,16 @@
           cal.liveVec = s.vec || null;
           cal.recent.push([state.lastGazeAt, s.raw[0], s.raw[1]]);
           while (cal.recent.length && state.lastGazeAt - cal.recent[0][0] > 1500) cal.recent.shift();
+        }
+        if (state.layout === "side") {
+          // only x counts: sx comes from the side-to-side calibration, otherwise fall back to the grid x
+          const sx = typeof s.sx === "number" ? s.sx : s.x;
+          if (typeof sx !== "number") { state.pointer.x = state.pointer.y = -1; return; }
+          const r = $("#strip").getBoundingClientRect();
+          state.pointer.x = sx * window.innerWidth;
+          state.pointer.y = cal.active ? window.innerHeight * 0.5 : r.top + r.height / 2;
+          $("#gaze-dot").style.transform = `translate(${state.pointer.x}px, ${state.pointer.y}px)`;
+          return;
         }
         if (typeof s.x !== "number" || typeof s.y !== "number") {
           state.pointer.x = state.pointer.y = -1; // raw-only sample and no calibration yet
@@ -424,6 +649,7 @@
     }
     if (k === "g") setMode(state.mode === "mouse" ? "gaze" : "mouse");
     else if (k === "c") runCalibration();
+    else if (k === "s") setLayout(state.layout === "side" ? "grid" : "side");
     else if (k === "v") openVideoSetup();
     else if (k === "l") toggleLang();
     else if (k === "f") {
@@ -433,6 +659,7 @@
   });
   $("#start").addEventListener("click", begin);
   $("#btn-lang").addEventListener("click", toggleLang);
+  $("#btn-layout").addEventListener("click", () => { if (state.started && !cal.active) setLayout(state.layout === "side" ? "grid" : "side"); });
   $("#btn-video").addEventListener("click", () => { if (state.started && !cal.active) openVideoSetup(); });
   $("#video-save").addEventListener("click", saveVideoSource);
   $("#video-reset").addEventListener("click", resetVideoSource);
@@ -450,6 +677,13 @@
     [0.90, 0.50], [0.50, 0.50], [0.10, 0.50],
     [0.10, 0.88], [0.50, 0.88], [0.90, 0.88],
   ];
+  // Side-to-side layout: three readings on one line. "Left" and "right" are the furthest the person can
+  // comfortably look, so a small eye movement can still cover the whole width (see sideSummary).
+  const CAL_SIDE = [[0.05, 0.5], [0.5, 0.5], [0.95, 0.5]];
+  const CAL_SIDE_HINT = ["as far LEFT as is comfortable (if the dot is too far, go as far as you can)",
+                         "straight ahead, at the centre",
+                         "as far RIGHT as is comfortable (if the dot is too far, go as far as you can)"];
+  const calPts = () => (cal.axis === "x" ? CAL_SIDE : CAL_POINTS);
   const CAL_IGNORE_MS = 300;   // after pressing Capture: eye is still settling, samples ignored
   const CAL_COLLECT_MS = 1000; // samples kept
   const CAL_MIN_SAMPLES = 8;   // fewer than this = tracker lost the eye, only Redo is offered
@@ -546,11 +780,12 @@
       raw: [median(buf.map((r) => r[0])), median(buf.map((r) => r[1]))],
       n: buf.length,
       spread: spreadDeg(buf),
+      spreadX: mad(buf.map((r) => r[0])) * RAD, // yaw only: what matters in the side-to-side layout
     };
   }
 
   // Keys 1-9 jump straight to that dot; B goes one dot back; C starts over. Available at every step.
-  const jumpKey = (k) => (/^[1-9]$/.test(k) ? "goto:" + (Number(k) - 1) : null);
+  const jumpKey = (k) => (/^[1-9]$/.test(k) && Number(k) <= calPts().length ? "goto:" + (Number(k) - 1) : null);
   const navOptions = (i) => {
     const o = [];
     if (i > 0) o.push({ name: "back", label: "Back (B)", keys: ["b"], secondary: true });
@@ -569,12 +804,14 @@
   // The aim -> capture -> review loop for one dot.
   // Returns true (accepted), null (cancelled) or {back} / {restart} / {goto: n} when the user navigated away.
   async function captureDot(i, myRun) {
-    const label = `Dot ${i + 1} of ${CAL_POINTS.length}`;
+    const label = `Dot ${i + 1} of ${calPts().length}`;
     cal.cur = i;
     for (;;) {
-      calDot(CAL_POINTS[i], "");
-      calMsg(`${label}: look at the dot, hold still, then press Capture. ` +
-        "(Press 1-9 or click a circle to jump to another dot.)");
+      calDot(calPts()[i], "");
+      calMsg(cal.axis === "x"
+        ? `${label}: look ${CAL_SIDE_HINT[i]}. Hold still, then press Capture.`
+        : `${label}: look at the dot, hold still, then press Capture. ` +
+          "(Press 1-9 or click a circle to jump to another dot.)");
       drawMarks(false);
       setPhase("aim");
       let a = await ask(myRun, [{ name: "capture", label: "Capture (Space)", keys: [" ", "enter"], primary: true },
@@ -588,7 +825,7 @@
       if (!m || cal.run !== myRun) return null;
 
       setPhase("review");
-      calDot(CAL_POINTS[i], "");
+      calDot(calPts()[i], "");
       const enough = m.n >= CAL_MIN_SAMPLES;
       const options = [];
       let cls;
@@ -607,7 +844,7 @@
       a = await ask(myRun, [...options, ...navOptions(i)], jumpKey);
       if (a === null) return null;
       if (a === "accept") {
-        cal.captured[i] = { target: CAL_POINTS[i], raw: m.raw, n: m.n, spread: m.spread };
+        cal.captured[i] = { target: calPts()[i], raw: m.raw, n: m.n, spread: m.spread, spreadX: m.spreadX };
         return true;
       }
       if (a !== "redo") { const nav = navResult(a); if (nav.goto !== i) return nav; }
@@ -625,13 +862,18 @@
   function drawMarks(result) {
     const box = $("#calib-marks");
     box.textContent = "";
-    CAL_POINTS.forEach((p, i) => {
+    calPts().forEach((p, i) => {
       const m = document.createElement("div");
       m.className = "calib-mark";
       m.dataset.dot = String(i);
       if (result) {
-        const e = result.per_point_loo_pct && result.per_point_loo_pct[i];
-        if (typeof e === "number") m.classList.add(e <= 5 ? "ok" : e <= 10 ? "warn" : "bad");
+        if (cal.axis === "x") {
+          const c = cal.captured[i];
+          if (c) m.classList.add(steadyClass(c.spreadX));
+        } else {
+          const e = result.per_point_loo_pct && result.per_point_loo_pct[i];
+          if (typeof e === "number") m.classList.add(e <= 5 ? "ok" : e <= 10 ? "warn" : "bad");
+        }
         m.title = "Click to redo this dot";
       } else {
         if (cal.captured[i]) m.classList.add("taken");
@@ -647,8 +889,8 @@
   }
 
   const nextMissing = (from) => {
-    for (let k = 1; k <= CAL_POINTS.length; k++) {
-      const j = (from + k) % CAL_POINTS.length;
+    for (let k = 1; k <= calPts().length; k++) {
+      const j = (from + k) % calPts().length;
       if (!cal.captured[j]) return j;
     }
     return -1;
@@ -657,11 +899,12 @@
   async function runCalibration() {
     if (cal.active) return;
     const myRun = ++cal.run;
+    cal.axis = state.layout === "side" ? "x" : "xy";
     cal.active = true;
     cal.phase = "aim";
     cal.collecting = false;
     cal.pending = null;
-    cal.captured = CAL_POINTS.map(() => null);
+    cal.captured = calPts().map(() => null);
     cal.cur = 0;
     cal.reviewCls = "";
     cal.resultCls = "";
@@ -687,7 +930,7 @@
         const next = await showResult(res, myRun);
         if (next === null) return;
         if (next === "finish") return endCalibration();
-        if (next === "all") { cal.captured = CAL_POINTS.map(() => null); cur = 0; $("#calib-dot").hidden = false; continue; }
+        if (next === "all") { cal.captured = calPts().map(() => null); cur = 0; $("#calib-dot").hidden = false; continue; }
         if (typeof next === "number") { cur = next; editing = true; $("#calib-dot").hidden = false; }
         continue;
       }
@@ -698,7 +941,7 @@
         const n = nextMissing(cur);
         if (n >= 0) cur = n;       // otherwise everything is captured: the top of the loop fits it
       } else if (r.restart) {
-        cal.captured = CAL_POINTS.map(() => null);
+        cal.captured = calPts().map(() => null);
         cur = 0;
         editing = false;
       } else if (r.back) {
@@ -718,7 +961,8 @@
       const r = await fetch("/api/calibration", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ points: cal.captured, screen: { w: window.innerWidth, h: window.innerHeight } }),
+        body: JSON.stringify({ points: cal.captured, axis: cal.axis === "x" ? "x" : undefined,
+                               screen: { w: window.innerWidth, h: window.innerHeight } }),
       });
       const body = await r.json();
       if (cal.run !== myRun) return undefined;
@@ -728,12 +972,25 @@
     }
   }
 
+  // How many zones can this person's eyes tell apart? The strip covers the whole screen width while the
+  // two extremes sit at 5% and 95%, so one zone is range / 0.9 / zones wide. A zone should be at least four
+  // times the gaze wobble (one standard deviation) so the gaze rests inside it. Never fewer than 4 zones.
+  function sideSummary(res) {
+    const got = cal.captured.filter(Boolean);
+    const yaws = got.map((p) => p.raw[0] * RAD);
+    const range = typeof res.range_deg === "number" ? res.range_deg : Math.max(...yaws) - Math.min(...yaws);
+    const wobble = Math.max(0.3, ...got.map((p) => p.spreadX || 0));
+    const max = Math.max(4, Math.min(8, Number((state.vocab.side || {}).columns) || 7));
+    const fit = Math.floor(range / 0.9 / (4 * wobble));
+    return { range, wobble, max, cols: Math.max(4, Math.min(max, fit)) };
+  }
+
   // Result screen. Returns "finish", "all", a dot index to redo, or null if cancelled.
   async function showResult(res, myRun) {
     setPhase("done"); // the blue gaze cursor comes back so the user can compare it to the circles
     cal.cur = -1;
     refreshCalibStatus();
-    const keyDot = (k) => (/^[1-9]$/.test(k) ? "dot:" + (Number(k) - 1) : null);
+    const keyDot = (k) => (/^[1-9]$/.test(k) && Number(k) <= calPts().length ? "dot:" + (Number(k) - 1) : null);
     let a;
     if (res.error) {
       cal.resultCls = "bad";
@@ -742,6 +999,22 @@
       a = await ask(myRun, [
         { name: "all", label: "Start over (C)", keys: ["c"], primary: true },
         { name: "finish", label: "Close", keys: ["enter"] },
+      ], keyDot);
+    } else if (cal.axis === "x") {
+      const sm = sideSummary(res);
+      state.sideCols = sm.cols;                 // use as many zones as this person's eyes can reliably tell apart
+      store.set("sideCols", String(sm.cols));
+      state.side.col = -1;
+      const verdict = sm.cols >= sm.max ? ["Good", "ok"] : sm.cols >= 5 ? ["Usable", "warn"] : ["Tight", "bad"];
+      cal.resultCls = verdict[1];
+      calMsg(`${verdict[0]}. You can look across about ${sm.range.toFixed(0)} degrees and your gaze wobbles about ` +
+        `${sm.wobble.toFixed(1)} degrees, so the strip will use ${sm.cols} zones` +
+        `${sm.cols < sm.max ? " (fewer than the " + sm.max + " it was designed for)" : ""}. ` +
+        "Click a circle (or press 1-3) to redo that dot. Blue cursor = where you look now.", verdict[1]);
+      drawMarks(res);
+      a = await ask(myRun, [
+        { name: "finish", label: "Finish (Enter)", keys: ["enter", " "], primary: verdict[1] !== "bad" },
+        { name: "all", label: "Redo all (C)", keys: ["c"] },
       ], keyDot);
     } else {
       const q = res.loo_mean_pct;
@@ -771,6 +1044,7 @@
     $("#calib-actions").textContent = "";
     $("#calib").hidden = true;
     refreshCalibStatus();
+    if (state.layout === "side") renderStrip(); // the calibration may have changed the number of zones
   }
 
   function cancelCalibration() {
@@ -798,7 +1072,7 @@
       `x ${f(v && v[0], 7)}  y ${f(v && v[1], 7)}  z ${f(v && v[2], 7)}`,
       `yaw ${fresh ? (live[0] * RAD).toFixed(1).padStart(6) : "  --  "} deg   pitch ${fresh ? (live[1] * RAD).toFixed(1).padStart(6) : "  --  "} deg`,
       `samples/s ${String(hz).padStart(3)}   steadiness ${steady === null ? " --" : steady.toFixed(1).padStart(4)} deg`,
-      `dots ${got.length}/${CAL_POINTS.length}   span ${span}`,
+      `dots ${got.length}/${calPts().length}   span ${span}`,
     ];
     const ro = $("#calib-readout");
     ro.textContent = lines.join("\n");
@@ -844,7 +1118,7 @@
     c.fillStyle = "#7f8ba0"; c.font = "11px monospace";
     c.textAlign = "right"; c.fillText("raw yaw > pitch v", w - 6, 14); c.textAlign = "left";
     got.forEach((p) => {
-      const i = CAL_POINTS.findIndex((q) => q === p.target);
+      const i = calPts().findIndex((q) => q === p.target);
       c.fillStyle = "#35d0ff";
       c.beginPath(); c.arc(px(p.raw[0] * RAD), py(p.raw[1] * RAD), 5, 0, 7); c.fill();
       c.fillStyle = "#e6edf7";
@@ -865,8 +1139,12 @@
   async function refreshCalibStatus() {
     const b = $("#calib-badge");
     try {
-      const s = await (await fetch("/api/calibration")).json();
-      if (s.calibrated) {
+      let s = await (await fetch("/api/calibration")).json();
+      if (state.layout === "side") s = s.side || { calibrated: false };
+      if (s.calibrated && state.layout === "side") {
+        b.textContent = `Calibrated (side-to-side, ${s.range_deg.toFixed(0)}\u00b0 range)`;
+        b.className = "live";
+      } else if (s.calibrated) {
         b.textContent = `Calibrated (~${s.loo_mean_pct.toFixed(1)}% error)`;
         b.className = "live";
       } else {
@@ -889,6 +1167,9 @@
     $("#vol-label").textContent = vid.muted || vid.level === 0 ? ui("muted") : `${ui("volume")} ${vid.level}%`;
     $("#vol-bar i").style.width = (vid.muted ? 0 : vid.level) + "%";
     m.setAttribute("aria-label", $("#vol-label").textContent);
+    const dn = document.querySelector('[data-pos="s:vdown"]'), up = document.querySelector('[data-pos="s:vup"]');
+    if (dn) dn.textContent = volText(false);
+    if (up) up.textContent = volText(true);
   }
 
   // At 0% or muted the player is MUTED and its volume is left alone: calling unMute() after
@@ -1007,6 +1288,7 @@
 
   function togglePlay() {
     if (!vid.ready) return;
+    state.side.resume = false; // the person decides now, the strip will not override it when it sleeps
     const st = vid.player.getPlayerState();
     if (st === 1 || st === 3) vid.player.pauseVideo(); else vid.player.playVideo();
   }
@@ -1014,6 +1296,7 @@
   // Next / previous follow the YouTube playlist. A single video just starts over.
   function stepVideo(d) {
     if (!vid.ready) return;
+    state.side.resume = false;
     videoMsg("");
     if (vid.src.playlist) {
       if (d > 0) vid.player.nextVideo(); else vid.player.previousVideo();
@@ -1123,6 +1406,14 @@
       b.addEventListener("click", () => fire(b));
     }
 
+    const sv = state.vocab.side || {};
+    state.sideCols = Math.max(4, Math.min(8, Number(params.get("cols")) || Number(store.get("sideCols")) || Number(sv.columns) || 7));
+    state.sideWake = params.get("wake") === "0" ? false : sv.wake !== false;
+    state.sleepS = Number(params.get("sleep")) || Number(sv.sleep_s) || 25; // ?sleep=3 : seconds (testing)
+    resetSide();
+    state.layout = (params.get("layout") || store.get("layout")) === "side" ? "side" : "grid";
+    document.body.classList.toggle("side", state.layout === "side");
+    $("#btn-layout").textContent = state.layout === "side" ? "Grid layout (S)" : "Side-to-side (S)";
     renderAll();
     setMode(params.get("mode") || store.get("mode") || "mouse");
     if (params.get("nostart") === "1") begin();
