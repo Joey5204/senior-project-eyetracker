@@ -25,9 +25,12 @@ from pathlib import Path
 import numpy as np
 from flask import Flask, Response, jsonify, request, send_from_directory
 
+import customize  # caretaker customisation of the vocabulary (app/customize.py)
+
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
 VOCAB_PATH = APP_DIR / "vocab.json"
+USER_VOCAB_PATH = APP_DIR / "user_vocab.json"  # caretaker's changes, merged over vocab.json; safe to delete
 SETTINGS_PATH = APP_DIR / "settings.json"  # written by the app (video source); safe to delete
 DEFAULT_VIDEO = "4S06mRc5jwY"  # shown until a caregiver pastes a playlist link
 
@@ -415,10 +418,112 @@ def api_calibration_delete():
 # --------------------------------------------------------------------------
 # Vocabulary + pages
 # --------------------------------------------------------------------------
+MAX_SPECIFICS = 6  # most options a word's submenu may have (the side-to-side strip shows at most columns - 2)
+MAX_THEN = 12      # most choices in the required next step of a word (shown 8 at a time, More pages the rest)
+ID_RE = re.compile(r"[A-Za-z0-9_]{1,40}")
+
+
+def _clean_option(raw, seen, with_side=False):
+    """One option {"id", "en", "th", "phrase": {"en", "th"}?, "side"?}; None when malformed or the id repeats."""
+    if not (isinstance(raw, dict) and isinstance(raw.get("id"), str) and ID_RE.fullmatch(raw["id"])
+            and raw["id"] not in seen and isinstance(raw.get("en"), str) and raw["en"].strip()):
+        return None
+    seen.add(raw["id"])
+    clean = {"id": raw["id"], "en": raw["en"].strip(), "th": raw["th"].strip() if isinstance(raw.get("th"), str) else ""}
+    if isinstance(raw.get("tts_only"), list):
+        # languages whose saved clip no longer matches the text (the caretaker edited it): speak with the browser voice
+        tts = [l for l in ("en", "th") if l in raw["tts_only"]]
+        if tts:
+            clean["tts_only"] = tts
+    ph = raw.get("phrase")
+    if isinstance(ph, dict):
+        clean["phrase"] = {k: ph[k].strip() for k in ("en", "th") if isinstance(ph.get(k), str)}
+    if with_side and raw.get("side") in ("left", "right"):
+        clean["side"] = raw["side"]  # which side of the screen the option sits on (otherwise: balanced in order)
+    return clean
+
+
+def _clean_specifics(raw_list, owner):
+    good, seen = [], set()
+    for sp in raw_list if isinstance(raw_list, list) else []:
+        c = _clean_option(sp, seen, with_side=True)
+        if c is None:
+            print(f"[vocab] ignoring a bad specific of {owner!r}: {sp!r}")
+            continue
+        good.append(c)
+    if len(good) > MAX_SPECIFICS:
+        print(f"[vocab] {owner!r} has more than {MAX_SPECIFICS} specifics; extra ones ignored")
+    return good[:MAX_SPECIFICS]
+
+
+def _clean_then(raw, owner):
+    """word["then"] = {"options": [{"id","en","th","phrase"?, "specifics"?}, ...], "none": {"id","en","th","phrase"?}?}
+    The required next step ("Pain" -> which body part?). Returns the cleaned dict or None (dropped, with a warning)."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("options"), list):
+        print(f"[vocab] ignoring a bad 'then' of {owner!r}: {raw!r}")
+        return None
+    seen, options = set(), []
+    for o in raw["options"]:
+        c = _clean_option(o, seen)
+        if c is None:
+            print(f"[vocab] ignoring a bad 'then' option of {owner!r}: {o!r}")
+            continue
+        sub = _clean_specifics(o.get("specifics"), f"{owner}/{c['id']}") if "specifics" in o else []
+        if sub:
+            c["specifics"] = sub  # optional Left/Right style overlay after this option was chosen
+        options.append(c)
+    if len(options) > MAX_THEN:
+        print(f"[vocab] {owner!r} has more than {MAX_THEN} 'then' options; extra ones ignored")
+        options = options[:MAX_THEN]
+    none = None
+    if raw.get("none") is not None:
+        none = _clean_option(raw["none"], seen)
+        if none is None:
+            print(f"[vocab] ignoring a bad 'then.none' of {owner!r}: {raw['none']!r}")
+    if not options and none is None:
+        print(f"[vocab] 'then' of {owner!r} has no usable option; ignored")
+        return None
+    out = {"options": options}
+    if none:
+        out["none"] = none
+    return out
+
+
+def sanitize_specifics(vocab):
+    """Optional per-word choices after a word is picked:
+      word["specifics"] = [{"id", "en", "th", "phrase": {"en", "th"}?, "side": "left"|"right"?}, ...]  (skippable overlay)
+      word["then"] = {"options": [...], "none": {...}?}                                                 (required next step)
+    A malformed one is dropped (with a console warning) so a bad edit can never break the page.
+    A word with a valid "then" does not also keep "specifics" (the step wins).
+    Returns the same dict, with only valid entries left."""
+    cats = vocab.get("categories") if isinstance(vocab, dict) else None
+    for cat in cats if isinstance(cats, list) else []:
+        for word in cat.get("words", []) if isinstance(cat, dict) else []:
+            if not isinstance(word, dict):
+                continue
+            wid = word.get("id")
+            if "specifics" in word:
+                good = _clean_specifics(word["specifics"], wid)
+                if good:
+                    word["specifics"] = good
+                else:
+                    word.pop("specifics", None)
+            if "then" in word:
+                good = _clean_then(word["then"], wid)
+                if good:
+                    word["then"] = good
+                    if word.pop("specifics", None):
+                        print(f"[vocab] word {wid!r} has both 'then' and 'specifics'; only 'then' is used")
+                else:
+                    word.pop("then", None)
+    return vocab
+
+
 @app.get("/api/vocab")
 def api_vocab():
-    with open(VOCAB_PATH, encoding="utf-8") as f:
-        return jsonify(json.load(f))
+    # vocab.json with the caretaker's changes (app/user_vocab.json) merged in; see app/customize.py
+    data = customize.vocab_response().get_json()
+    return jsonify(sanitize_specifics(data))
 
 
 # ---------- video source (set from the page, no file editing) ----------
@@ -496,6 +601,10 @@ def api_video_source_clear():
     return jsonify(load_video_source())
 
 
+customize.SANITIZER = sanitize_specifics  # caretaker submenu edits are checked with it before they are saved
+customize.init(app, VOCAB_PATH, USER_VOCAB_PATH, STATIC_DIR)  # /api/customize, /api/vocab/version, /customize
+
+
 @app.get("/")
 def index():
     return send_from_directory(STATIC_DIR, "index.html")
@@ -556,6 +665,8 @@ def main():
     ap.add_argument("--flip-x", action="store_true")
     ap.add_argument("--flip-y", action="store_true")
     ap.add_argument("--settings-file", default=str(SETTINGS_PATH), help="where the video choice is saved")
+    ap.add_argument("--user-vocab-file", default=str(USER_VOCAB_PATH),
+                    help="where the caretaker's vocabulary changes are saved (default: app/user_vocab.json)")
     ap.add_argument("--calibration-file", default=str(CFG["calib_path"]),
                     help="where the calibration is saved (default: app/calibration.json)")
     ap.add_argument("--screen-width-cm", type=float,
@@ -565,6 +676,7 @@ def main():
     args = ap.parse_args()
 
     CFG["calib_path"] = Path(args.calibration_file)
+    customize.PATHS["user"] = Path(args.user_vocab_file)
     CFG["settings_path"] = Path(args.settings_file)
     CFG["screen_w_cm"] = args.screen_width_cm
     CFG["distance_cm"] = args.distance_cm

@@ -5,3 +5,5 @@ gaze_vector.txt
 app/calibration.json
 app/settings.json
 app/calibration_side.json
+app/user_vocab.json
+app/user_vocab.json.*.tmp

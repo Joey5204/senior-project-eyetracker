@@ -162,12 +162,14 @@
   }
 
   function renderGrid() {
+    if (state.layout === "belt" && window.Belt) { window.Belt.render(); return; }
     if (state.layout === "side") { renderStrip(); return; }
     renderCats();
     renderWords();
   }
 
   function renderAll() {
+    if (window.EchoSubmenu) EchoSubmenu.close(); // labels may change language
     renderBar();
     renderGrid();
     const btn = $("#btn-lang");
@@ -288,12 +290,18 @@
     }
     if (col !== sd.col) { sd.col = col; sd.since = performance.now(); sd.active = sd.since; }
     if (performance.now() - sd.since < ((state.vocab.side && state.vocab.side.settle_ms) || 0)) return null;
-    const el = strip.children[col];
+    // a submenu panel (submenu.js) covers zones 0..n-2: it gives the tile, null (dead zone) or undefined (not covered)
+    const so = window.EchoSubmenu ? EchoSubmenu.sideOption(col) : undefined;
+    const el = so !== undefined ? so : strip.children[col];
     return el && el.classList.contains("target") ? el : null;
   }
 
   // The one place that says what is being looked at, for either layout.
+  const xOnly = () => state.layout === "side" || state.layout === "belt"; // layouts that only use the gaze x (three-reading calibration)
+
   function pointerTarget() {
+    if (window.EchoSubmenu) { const t = EchoSubmenu.target(); if (t !== undefined) return t; } // submenu panel (grid, belt): x only
+    if (state.layout === "belt" && window.Belt) return window.Belt.target(); // conveyor belt: see belt.js
     if (state.layout !== "side") return targetAt(state.pointer.x, state.pointer.y);
     // while the emergency alert is up there is no vertical aiming, so Cancel is a whole half of the screen
     // Cancel is the left half of the alert: Emergency is the far-right zone, so the glance that raised the
@@ -328,6 +336,7 @@
     const sd = state.side;
     if (sd.resume && !help.on) { try { vid.player.playVideo(); } catch (e) { /* ignore */ } }
     sd.resume = false;
+    if (window.EchoSubmenu) EchoSubmenu.close();
     sd.awake = false;
     sd.level = "sleep";
     sd.pages = {};
@@ -352,10 +361,12 @@
   }
 
   function setLayout(layout) {
-    if (state.layout === "side" && state.side.awake && state.sideWake) sleepNow(); // let the video go on
-    state.layout = layout === "side" ? "side" : "grid";
+    if ((state.layout === "side" || state.layout === "belt") && state.side.awake && state.sideWake) sleepNow(); // let the video go on
+    if (window.EchoSubmenu) EchoSubmenu.close();
+    state.layout = layout === "side" || layout === "belt" ? layout : "grid";
     store.set("layout", state.layout);
     document.body.classList.toggle("side", state.layout === "side");
+    if (window.Belt) window.Belt.refresh(); // conveyor belt layout: toggles body.belt
     $("#btn-layout").textContent = state.layout === "side" ? "Grid layout (S)" : "Side-to-side (S)";
     resetSide();
     state.side.col = -1;
@@ -391,13 +402,16 @@
   }
 
   function pickWord(w) {
+    if (w.then && window.EchoSubmenu && EchoSubmenu.offer(w) === true) return; // required next step (submenu.js): the word is added once chosen
     state.sentence.push(w);
     renderBar();
     speak([w]);
+    if (window.EchoSubmenu) EchoSubmenu.offer(w); // optional specifics overlay (submenu.js); ignoring it changes nothing
     // the category stays open: people usually say several words from the same one
   }
 
   function clearSentence() {
+    if (window.EchoSubmenu) EchoSubmenu.close();
     state.sentence = [];
     renderBar();
   }
@@ -409,7 +423,8 @@
   // ---------- speech: local audio clip first, browser TTS as fallback ----------
   function speak(items) {
     for (const it of items) {
-      const snapshot = { id: it.id, text: label(it.label), lang: state.lang };
+      const snapshot = { id: it.id, text: label(it.label), lang: state.lang,
+                         tts: !!(it.tts_only && it.tts_only.includes(state.lang)) }; // caretaker text: no saved clip fits
       duckVideo(true); // lower the video's sound while we talk
       speechChain = speechChain.then(() => playItem(snapshot)).catch(() => {}).then(() => duckVideo(false));
     }
@@ -425,6 +440,7 @@
         fellBack = true;
         speakTTS(it.text, it.lang).then(finish);
       };
+      if (it.tts) { fallback(); setTimeout(finish, 15000); return; } // custom or edited text: browser voice only
       const a = new Audio(`/static/audio/${it.lang}/${it.id}.mp3`);
       a.onended = finish;
       a.onerror = fallback;
@@ -541,6 +557,7 @@
       if (now - t > memoryMs()) { dw.last.delete(k); dw.acc.delete(k); }
     }
     paintProgress(current);
+    if (state.layout === "belt" && window.Belt) window.Belt.tick(now, dt, current);
     if (current && dw.acc.get(pos) >= needMs(current)) {
       if (current.dataset.repeat) repeatFire(current); else fire(current);
     }
@@ -573,13 +590,13 @@
           cal.recent.push([state.lastGazeAt, s.raw[0], s.raw[1]]);
           while (cal.recent.length && state.lastGazeAt - cal.recent[0][0] > 1500) cal.recent.shift();
         }
-        if (state.layout === "side") {
+        if (xOnly()) {
           // only x counts: sx comes from the side-to-side calibration, otherwise fall back to the grid x
           const sx = typeof s.sx === "number" ? s.sx : s.x;
           if (typeof sx !== "number") { state.pointer.x = state.pointer.y = -1; return; }
-          const r = $("#strip").getBoundingClientRect();
+          const r = $("#strip").getBoundingClientRect(); // (hidden in the belt layout: y is then the middle of the screen)
           state.pointer.x = sx * window.innerWidth;
-          state.pointer.y = cal.active ? window.innerHeight * 0.5 : r.top + r.height / 2;
+          state.pointer.y = cal.active || state.layout === "belt" || !r.height ? window.innerHeight * 0.5 : r.top + r.height / 2;
           $("#gaze-dot").style.transform = `translate(${state.pointer.x}px, ${state.pointer.y}px)`;
           return;
         }
@@ -650,6 +667,7 @@
     if (k === "g") setMode(state.mode === "mouse" ? "gaze" : "mouse");
     else if (k === "c") runCalibration();
     else if (k === "s") setLayout(state.layout === "side" ? "grid" : "side");
+    else if (k === "b") setLayout(state.layout === "belt" ? "grid" : "belt");
     else if (k === "v") openVideoSetup();
     else if (k === "l") toggleLang();
     else if (k === "f") {
@@ -660,6 +678,7 @@
   $("#start").addEventListener("click", begin);
   $("#btn-lang").addEventListener("click", toggleLang);
   $("#btn-layout").addEventListener("click", () => { if (state.started && !cal.active) setLayout(state.layout === "side" ? "grid" : "side"); });
+  $("#btn-belt").addEventListener("click", () => { if (state.started && !cal.active) setLayout(state.layout === "belt" ? "grid" : "belt"); });
   $("#btn-video").addEventListener("click", () => { if (state.started && !cal.active) openVideoSetup(); });
   $("#video-save").addEventListener("click", saveVideoSource);
   $("#video-reset").addEventListener("click", resetVideoSource);
@@ -899,7 +918,7 @@
   async function runCalibration() {
     if (cal.active) return;
     const myRun = ++cal.run;
-    cal.axis = state.layout === "side" ? "x" : "xy";
+    cal.axis = xOnly() ? "x" : "xy"; // the side-to-side and the belt layouts share the three-reading, x-only calibration
     cal.active = true;
     cal.phase = "aim";
     cal.collecting = false;
@@ -1140,9 +1159,9 @@
     const b = $("#calib-badge");
     try {
       let s = await (await fetch("/api/calibration")).json();
-      if (state.layout === "side") s = s.side || { calibrated: false };
-      if (s.calibrated && state.layout === "side") {
-        b.textContent = `Calibrated (side-to-side, ${s.range_deg.toFixed(0)}\u00b0 range)`;
+      if (xOnly()) s = s.side || { calibrated: false };
+      if (s.calibrated && xOnly()) {
+        b.textContent = `Calibrated (left-right, ${s.range_deg.toFixed(0)}\u00b0 range)`;
         b.className = "live";
       } else if (s.calibrated) {
         b.textContent = `Calibrated (~${s.loo_mean_pct.toFixed(1)}% error)`;
@@ -1158,7 +1177,7 @@
 
   // ---------- video panel (YouTube, controlled by our own big buttons) ----------
   const vid = { src: null, player: null, ready: false, duck: 0, errors: 0,
-                level: Math.min(100, Math.max(0, Number(store.get("volume") ?? 100))), muted: false };
+                level: Math.min(100, Math.max(0, Number(store.get("volume") ?? 50))), muted: false }; // 50% until the person (or caregiver) changes it: a video may be very loud
 
   // ---- volume: our own level (0-100, steps of 10), kept in the browser so it survives a reload ----
   function renderVolume() {
@@ -1363,6 +1382,7 @@
   function callHelp() {
     if (help.on) return;
     help.on = true;
+    if (window.EchoSubmenu) EchoSubmenu.close("help"); // a required step stays and is there again after the alert
     $("#help-alert").hidden = false;
     if (vid.ready) { try { vid.player.pauseVideo(); } catch (e) { /* ignore */ } }
     sayHelp();
@@ -1375,6 +1395,30 @@
     $("#help-alert").hidden = true;
   }
 
+  // ---------- vocabulary changes from the caretaker page (/customize) ----------
+  // /api/vocab/version changes whenever the caretaker saves; then the new vocabulary replaces the old one in place
+  // (no page reload, so the sentence, the layout and the audio permission are kept).
+  async function checkVocabVersion() {
+    try {
+      const r = await fetch("/api/vocab/version", { cache: "no-store" });
+      const { version } = await r.json();
+      if (!version || !state.vocab || version === state.vocab.version) return;
+      const v = await (await fetch("/api/vocab", { cache: "no-store" })).json();
+      applyVocab(v);
+    } catch (e) { /* server busy: try again at the next check */ }
+  }
+
+  function applyVocab(v) {
+    state.vocab = v;
+    if (state.catId && !v.categories.some((c) => c.id === state.catId)) { state.catId = null; state.page = 0; }
+    if (state.side.level === "words" && !state.catId) state.side.level = "home";
+    if (!hasThai()) state.lang = "en";
+    state.catPage = 0;
+    state.side.pages = {};
+    resetProgress();
+    renderAll();
+  }
+
   // ---------- boot ----------
   async function init() {
     const res = await fetch("/api/vocab");
@@ -1383,13 +1427,14 @@
     const params = new URLSearchParams(location.search);
     state.dwellCfg = Object.assign({}, state.vocab.dwell);
     const over = Number(params.get("dwell")); // ?dwell=600 : every target selects after 600 ms (testing)
-    if (over) for (const k of ["word", "category", "nav", "speak", "clear", "help", "video", "volume"]) state.dwellCfg[k] = over;
+    if (over) for (const k of ["word", "category", "nav", "speak", "clear", "help", "video", "volume", "specific"]) state.dwellCfg[k] = over;
     if (Number(params.get("memory"))) state.dwellCfg.memory_ms = Number(params.get("memory"));
     if (Number(params.get("repeat"))) state.dwellCfg.volume_repeat_ms = Number(params.get("repeat"));
     state.lang = params.get("lang") || store.get("lang") || "en";
     if (!state.vocab.languages.includes(state.lang)) state.lang = "en";
     document.documentElement.lang = state.lang;
 
+    if (window.EchoSubmenu) EchoSubmenu.attach({ state, label, ui, makeTile, speak, renderBar, callHelp });
     $("#btn-speak")._act = speakSentence;
     $("#btn-clear")._act = clearSentence;
     $("#btn-help")._act = callHelp;
@@ -1411,8 +1456,10 @@
     state.sideWake = params.get("wake") === "0" ? false : sv.wake !== false;
     state.sleepS = Number(params.get("sleep")) || Number(sv.sleep_s) || 25; // ?sleep=3 : seconds (testing)
     resetSide();
-    state.layout = (params.get("layout") || store.get("layout")) === "side" ? "side" : "grid";
+    const wantLayout = params.get("layout") || store.get("layout");
+    state.layout = wantLayout === "side" || (wantLayout === "belt" && window.Belt) ? wantLayout : "grid";
     document.body.classList.toggle("side", state.layout === "side");
+    if (window.Belt) window.Belt.refresh(); // conveyor belt layout (belt.js)
     $("#btn-layout").textContent = state.layout === "side" ? "Grid layout (S)" : "Side-to-side (S)";
     renderAll();
     setMode(params.get("mode") || store.get("mode") || "mouse");
@@ -1421,7 +1468,17 @@
     refreshCalibStatus();
     initVideo();
     setInterval(updateBadge, 500);
+    setInterval(checkVocabVersion, 4000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) checkVocabVersion(); });
     requestAnimationFrame(loop);
+  }
+
+  // what belt.js (conveyor-belt layout) needs from this file
+  if (window.Belt) {
+    window.Echo = { state, store, dw, help, cal, ui, label, makeTile, fire, resetProgress, renderGrid,
+                    openCategory, pickWord, speakSentence, clearSentence, callHelp,
+                    vid, videoPlaying, sleepNow, togglePlay, stepVideo, stepVolume, toggleMute };
+    window.Belt.attach(window.Echo);
   }
 
   init();

@@ -1,0 +1,67 @@
+/* Submenu panels (see submenu.js): big, high-contrast columns aimed by left/right gaze only.
+   .overlay = optional refinement (Left / Right ...), fades away; .step = required next choice (body part ...). */
+#submenu {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 6px 8px;
+  border-radius: 18px;
+  background: #04060a;
+  box-shadow: 0 0 0 3px #35d0ff inset, 0 0 40px rgba(0, 0, 0, 0.7);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: auto;
+}
+#submenu.show { opacity: 1; }
+#submenu.show.instant { transition: none; }
+#submenu.closing { pointer-events: none; opacity: 0; }
+
+#submenu .sm-title {
+  color: #fff;
+  font-size: clamp(22px, 3vw, 46px);
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.1;
+}
+#submenu .sm-row { flex: 1 1 0; min-height: 0; display: grid; grid-auto-flow: column; }
+/* a column is exactly the area that selects its tile; the padding is part of it, so there are no gaps to fall into */
+#submenu .sm-col { min-width: 0; min-height: 0; display: flex; padding: 0 5px; container-type: inline-size; }
+#submenu .sm-col > * { flex: 1 1 auto; min-width: 0; }
+
+/* dead zones: looking there selects nothing */
+#submenu .sm-dead {
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  border: 3px dashed #2b3445; border-radius: 18px;
+  color: #aeb8c8; font-size: clamp(20px, 2.6vw, 40px); font-weight: 600; line-height: 1.1; padding: 0 6px; overflow-wrap: anywhere;
+}
+#submenu .sm-col.dead:not(.centre) .sm-dead, #submenu .sm-col.dead .sm-dead:empty { border-color: #161c27; }
+
+#submenu .tile.sub {
+  background: #14406e; color: #fff; font-weight: 700; line-height: 1.1;
+  font-size: clamp(26px, 20cqw, 90px); padding: 0 4px; overflow-wrap: break-word;
+}
+#submenu .tile.sub.dwelling { background: #1d5d9e; }
+#submenu .tile.sub.picked { background: var(--ok); color: #05210f; }
+#submenu .tile.sub.none { background: #0f5a3a; }
+#submenu .tile.sub.none.dwelling { background: #178055; }
+#submenu .tile.sub.more, #submenu .tile.sub.back { background: #2a3447; }
+#submenu .tile.sub.back { font-size: clamp(18px, 21cqw, 44px); background: #4a3a14; }
+#submenu .tile.sub.back.dwelling { background: #6e561c; }
+#submenu .tile.sub.sos { background: #7f1d1d; font-size: clamp(12px, 11.5cqw, 34px); }
+#submenu .tile.sub.sos.dwelling { background: #a32626; }
+
+/* many columns (a step): smaller text, still large */
+#submenu.step .tile.sub { font-size: clamp(14px, 22cqw, 56px); }
+#submenu.step .tile.sub.back { font-size: clamp(18px, 21cqw, 44px); }
+#submenu.step .tile.sub.more { font-size: clamp(13px, 15cqw, 34px); }
+
+/* time left before an overlay fades away on its own */
+#submenu .sm-timer { height: 6px; border-radius: 3px; background: var(--accent); transform-origin: left; transform: scaleX(var(--left, 1)); opacity: 0.85; }
+
+/* side-to-side: it sits exactly over the first strip zones; zone 0 is Back */
+#submenu.side { padding: 0; gap: 0; border-radius: 0; box-shadow: none; }
+#submenu.side .sm-col { padding: 0 var(--gap, 14px) 0 0; }
+#submenu.side .sm-title { font-size: clamp(16px, 1.9vw, 30px); padding: 2px 0 4px; }
+#submenu.side .sm-dead { font-size: clamp(16px, 2vw, 32px); }

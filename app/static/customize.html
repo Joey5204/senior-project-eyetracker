@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Customize vocabulary - Eye Communicator</title>
+  <link rel="stylesheet" href="/static/customize.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Customize the vocabulary</h1>
+    <p class="sub">For the caretaker (mouse and keyboard). Changes appear on the patient screen within a few seconds.</p>
+    <div class="top-actions">
+      <div class="seg" role="group" aria-label="Language shown in the lists">
+        <span class="seg-label">Show:</span>
+        <button id="lang-en" class="on" aria-pressed="true">English</button>
+        <button id="lang-th" aria-pressed="false">&#x0E44;&#x0E17;&#x0E22; (Thai)</button>
+      </div>
+      <a class="btn" href="/" target="_blank" rel="noopener">Open patient screen</a>
+      <button id="btn-reset" class="btn danger">Reset to defaults...</button>
+    </div>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <div id="msg" class="msg" role="status" aria-live="polite"></div>
+  </header>
+
+  <main class="cols">
+    <section class="panel" aria-labelledby="h-cats">
+      <h2 id="h-cats">Categories</h2>
+      <ul id="cats" class="list"></ul>
+      <form id="form-cat" class="add" autocomplete="off">
+        <h3>Add a category</h3>
+        <label>English <input name="en" maxlength="60" required></label>
+        <label>Thai <input name="th" maxlength="60" lang="th"></label>
+        <button class="btn primary" type="submit">Add category</button>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="h-words">
+      <h2 id="h-words">Words and phrases</h2>
+      <p id="words-for" class="sub"></p>
+      <ul id="words" class="list"></ul>
+      <form id="form-word" class="add" autocomplete="off">
+        <h3>Add a word or phrase</h3>
+        <label>English <input name="en" maxlength="60" required placeholder="e.g. Please turn on the fan"></label>
+        <label>Thai <input name="th" maxlength="60" lang="th"></label>
+        <button class="btn primary" type="submit">Add to this category</button>
+      </form>
+      <p class="sub">Thai may be left empty: the English text is shown and spoken instead.
+        Each word has a Submenu section to change its options (for example Left / Right). New and edited text is spoken with the browser's built-in voice (no saved audio clip exists for it).</p>
+    </section>
+
+    <section class="panel" aria-labelledby="h-prev">
+      <h2 id="h-prev">Preview</h2>
+      <p class="sub">What the patient sees (hidden items left out).</p>
+      <div id="preview" class="preview"></div>
+    </section>
+  </main>
+
+  <dialog id="dlg-edit" aria-labelledby="dlg-edit-title">
+    <form method="dialog" id="form-edit" autocomplete="off">
+      <h2 id="dlg-edit-title">Edit</h2>
+      <label>English <input name="en" maxlength="60" required></label>
+      <label>Thai <input name="th" maxlength="60" lang="th"></label>
+      <p id="edit-default" class="sub"></p>
+      <div class="row">
+        <button class="btn primary" value="save">Save</button>
+        <button class="btn" value="cancel" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-opt" aria-labelledby="dlg-opt-title">
+    <form method="dialog" id="form-opt" autocomplete="off">
+      <h2 id="dlg-opt-title">Edit option</h2>
+      <label>English <input name="en" maxlength="60" required></label>
+      <label>Thai <input name="th" maxlength="60" lang="th"></label>
+      <label>Spoken phrase, English (optional) <input name="pen" maxlength="60"></label>
+      <label>Spoken phrase, Thai (optional) <input name="pth" maxlength="60" lang="th"></label>
+      <p class="sub">Leave the phrase empty and the patient screen says the option together with the word. The edited option is spoken with the browser voice.</p>
+      <p id="opt-default" class="sub"></p>
+      <div class="row">
+        <button class="btn primary" value="save">Save</button>
+        <button class="btn" value="cancel" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-confirm" aria-labelledby="dlg-confirm-title">
+    <form method="dialog">
+      <h2 id="dlg-confirm-title">Are you sure?</h2>
+      <p id="confirm-text"></p>
+      <div class="row">
+        <button id="confirm-yes" class="btn danger" value="yes">Yes</button>
+        <button class="btn" value="no" autofocus>No, keep things as they are</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/static/customize.js"></script>
+</body>
+</html>

@@ -15,7 +15,9 @@
     "words_per_page": 4,
     "volume": 1500,
     "volume_repeat_ms": 600,
-    "categories_per_page": 4
+    "categories_per_page": 4,
+    "specific": 2500,
+    "submenu_ms": 7000
   },
   "side": {
     "columns": 7,
@@ -24,6 +26,67 @@
     "hysteresis": 0.15,
     "settle_ms": 300,
     "memory_ms": 4000
+  },
+  "belt": {
+    "base_ms": 2500,
+    "speed": 1,
+    "visible": 5,
+    "pick_ms": 2000,
+    "zone": 0.5,
+    "resume_ms": 500,
+    "wake_ms": 800,
+    "rest_ms": 0,
+    "settle_ms": 300,
+    "hysteresis": 0.15,
+    "speed_step": 0.25,
+    "min_speed": 0.25,
+    "max_speed": 3,
+    "labels": {
+      "slower": {
+        "en": "Slower",
+        "th": ""
+      },
+      "faster": {
+        "en": "Faster",
+        "th": ""
+      },
+      "speed": {
+        "en": "Belt speed",
+        "th": ""
+      },
+      "wake": {
+        "en": "Look here to start",
+        "th": ""
+      },
+      "general": {
+        "en": "General",
+        "th": ""
+      },
+      "play": {
+        "en": "Play / Pause",
+        "th": ""
+      },
+      "next": {
+        "en": "Next video",
+        "th": ""
+      },
+      "prev": {
+        "en": "Previous video",
+        "th": ""
+      },
+      "mute": {
+        "en": "Mute",
+        "th": ""
+      },
+      "stopbelt": {
+        "en": "Stop belt",
+        "th": ""
+      },
+      "startbelt": {
+        "en": "Start belt",
+        "th": ""
+      }
+    }
   },
   "ui": {
     "back": {
@@ -152,21 +215,111 @@
           "label": {
             "en": "Water",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "cold",
+              "en": "Cold",
+              "th": ""
+            },
+            {
+              "id": "warm",
+              "en": "Warm",
+              "th": ""
+            },
+            {
+              "id": "hot",
+              "en": "Hot",
+              "th": ""
+            },
+            {
+              "id": "with_a_straw",
+              "en": "With a straw",
+              "th": "",
+              "phrase": {
+                "en": "Water with a straw",
+                "th": ""
+              }
+            }
+          ]
         },
         {
           "id": "food",
           "label": {
             "en": "Food",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "soft",
+              "en": "Soft",
+              "th": ""
+            },
+            {
+              "id": "warm",
+              "en": "Warm",
+              "th": ""
+            },
+            {
+              "id": "cold",
+              "en": "Cold",
+              "th": ""
+            },
+            {
+              "id": "small_bites",
+              "en": "Small bites",
+              "th": "",
+              "phrase": {
+                "en": "Food in small bites",
+                "th": ""
+              }
+            }
+          ]
         },
         {
           "id": "medicine",
           "label": {
             "en": "Medicine",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "pain",
+              "en": "Pain",
+              "th": "",
+              "phrase": {
+                "en": "Pain medicine",
+                "th": ""
+              }
+            },
+            {
+              "id": "sleep",
+              "en": "Sleep",
+              "th": "",
+              "phrase": {
+                "en": "Sleeping medicine",
+                "th": ""
+              }
+            },
+            {
+              "id": "breathing",
+              "en": "Breathing",
+              "th": "",
+              "phrase": {
+                "en": "Breathing medicine",
+                "th": ""
+              }
+            },
+            {
+              "id": "stomach",
+              "en": "Stomach",
+              "th": "",
+              "phrase": {
+                "en": "Stomach medicine",
+                "th": ""
+              }
+            }
+          ]
         },
         {
           "id": "sleep",
@@ -194,7 +347,33 @@
           "label": {
             "en": "Pillow",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "higher",
+              "en": "Higher",
+              "th": ""
+            },
+            {
+              "id": "lower",
+              "en": "Lower",
+              "th": ""
+            },
+            {
+              "id": "softer",
+              "en": "Softer",
+              "th": ""
+            },
+            {
+              "id": "move_it",
+              "en": "Move it",
+              "th": "",
+              "phrase": {
+                "en": "Move my pillow",
+                "th": ""
+              }
+            }
+          ]
         },
         {
           "id": "wipe_face",
@@ -222,7 +401,45 @@
           "label": {
             "en": "Fan",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "on",
+              "en": "On",
+              "th": "",
+              "phrase": {
+                "en": "Fan on",
+                "th": ""
+              }
+            },
+            {
+              "id": "off",
+              "en": "Off",
+              "th": "",
+              "phrase": {
+                "en": "Fan off",
+                "th": ""
+              }
+            },
+            {
+              "id": "faster",
+              "en": "Faster",
+              "th": "",
+              "phrase": {
+                "en": "Fan faster",
+                "th": ""
+              }
+            },
+            {
+              "id": "slower",
+              "en": "Slower",
+              "th": "",
+              "phrase": {
+                "en": "Fan slower",
+                "th": ""
+              }
+            }
+          ]
         }
       ]
     },
@@ -273,7 +490,27 @@
           "label": {
             "en": "Uncomfortable",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "need_to_move",
+              "en": "Need to move",
+              "th": "",
+              "phrase": {
+                "en": "Uncomfortable, I need to move",
+                "th": ""
+              }
+            },
+            {
+              "id": "itchy",
+              "en": "Itchy",
+              "th": "",
+              "phrase": {
+                "en": "Uncomfortable, itchy",
+                "th": ""
+              }
+            }
+          ]
         },
         {
           "id": "cold",
@@ -301,6 +538,122 @@
           "label": {
             "en": "Pain",
             "th": ""
+          },
+          "then": {
+            "options": [
+              {
+                "id": "head",
+                "en": "Head",
+                "th": "",
+                "phrase": {
+                  "en": "Pain in my head",
+                  "th": ""
+                }
+              },
+              {
+                "id": "neck",
+                "en": "Neck",
+                "th": "",
+                "phrase": {
+                  "en": "Pain in my neck",
+                  "th": ""
+                }
+              },
+              {
+                "id": "chest",
+                "en": "Chest",
+                "th": "",
+                "phrase": {
+                  "en": "Pain in my chest",
+                  "th": ""
+                }
+              },
+              {
+                "id": "stomach",
+                "en": "Stomach",
+                "th": "",
+                "phrase": {
+                  "en": "Pain in my stomach",
+                  "th": ""
+                }
+              },
+              {
+                "id": "back",
+                "en": "Back",
+                "th": "",
+                "phrase": {
+                  "en": "Pain in my back",
+                  "th": ""
+                }
+              },
+              {
+                "id": "arm",
+                "en": "Arm",
+                "th": "",
+                "phrase": {
+                  "en": "Pain in my arm",
+                  "th": ""
+                },
+                "specifics": [
+                  {
+                    "id": "left",
+                    "en": "Left",
+                    "th": "",
+                    "side": "left",
+                    "phrase": {
+                      "en": "Pain in my left arm",
+                      "th": ""
+                    }
+                  },
+                  {
+                    "id": "right",
+                    "en": "Right",
+                    "th": "",
+                    "side": "right",
+                    "phrase": {
+                      "en": "Pain in my right arm",
+                      "th": ""
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "leg",
+                "en": "Leg",
+                "th": "",
+                "phrase": {
+                  "en": "Pain in my leg",
+                  "th": ""
+                },
+                "specifics": [
+                  {
+                    "id": "left",
+                    "en": "Left",
+                    "th": "",
+                    "side": "left",
+                    "phrase": {
+                      "en": "Pain in my left leg",
+                      "th": ""
+                    }
+                  },
+                  {
+                    "id": "right",
+                    "en": "Right",
+                    "th": "",
+                    "side": "right",
+                    "phrase": {
+                      "en": "Pain in my right leg",
+                      "th": ""
+                    }
+                  }
+                ]
+              }
+            ],
+            "none": {
+              "id": "general",
+              "en": "General",
+              "th": ""
+            }
           }
         },
         {
@@ -343,6 +696,144 @@
           "label": {
             "en": "Itch",
             "th": ""
+          },
+          "then": {
+            "options": [
+              {
+                "id": "head",
+                "en": "Head",
+                "th": "",
+                "phrase": {
+                  "en": "My head itches",
+                  "th": ""
+                }
+              },
+              {
+                "id": "face",
+                "en": "Face",
+                "th": "",
+                "phrase": {
+                  "en": "My face itches",
+                  "th": ""
+                }
+              },
+              {
+                "id": "neck",
+                "en": "Neck",
+                "th": "",
+                "phrase": {
+                  "en": "My neck itches",
+                  "th": ""
+                }
+              },
+              {
+                "id": "back",
+                "en": "Back",
+                "th": "",
+                "phrase": {
+                  "en": "My back itches",
+                  "th": ""
+                }
+              },
+              {
+                "id": "arm",
+                "en": "Arm",
+                "th": "",
+                "phrase": {
+                  "en": "My arm itches",
+                  "th": ""
+                },
+                "specifics": [
+                  {
+                    "id": "left",
+                    "en": "Left",
+                    "th": "",
+                    "side": "left",
+                    "phrase": {
+                      "en": "My left arm itches",
+                      "th": ""
+                    }
+                  },
+                  {
+                    "id": "right",
+                    "en": "Right",
+                    "th": "",
+                    "side": "right",
+                    "phrase": {
+                      "en": "My right arm itches",
+                      "th": ""
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "leg",
+                "en": "Leg",
+                "th": "",
+                "phrase": {
+                  "en": "My leg itches",
+                  "th": ""
+                },
+                "specifics": [
+                  {
+                    "id": "left",
+                    "en": "Left",
+                    "th": "",
+                    "side": "left",
+                    "phrase": {
+                      "en": "My left leg itches",
+                      "th": ""
+                    }
+                  },
+                  {
+                    "id": "right",
+                    "en": "Right",
+                    "th": "",
+                    "side": "right",
+                    "phrase": {
+                      "en": "My right leg itches",
+                      "th": ""
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "foot",
+                "en": "Foot",
+                "th": "",
+                "phrase": {
+                  "en": "My foot itches",
+                  "th": ""
+                },
+                "specifics": [
+                  {
+                    "id": "left",
+                    "en": "Left",
+                    "th": "",
+                    "side": "left",
+                    "phrase": {
+                      "en": "My left foot itches",
+                      "th": ""
+                    }
+                  },
+                  {
+                    "id": "right",
+                    "en": "Right",
+                    "th": "",
+                    "side": "right",
+                    "phrase": {
+                      "en": "My right foot itches",
+                      "th": ""
+                    }
+                  }
+                ]
+              }
+            ],
+            "none": {
+              "id": "general",
+              "en": "General",
+              "th": ""
+            }
           }
         }
       ]
@@ -594,28 +1085,116 @@
           "label": {
             "en": "Arm",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "left",
+              "en": "Left",
+              "th": "",
+              "side": "left",
+              "phrase": {
+                "en": "Left arm",
+                "th": ""
+              }
+            },
+            {
+              "id": "right",
+              "en": "Right",
+              "th": "",
+              "side": "right",
+              "phrase": {
+                "en": "Right arm",
+                "th": ""
+              }
+            }
+          ]
         },
         {
           "id": "hand",
           "label": {
             "en": "Hand",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "left",
+              "en": "Left",
+              "th": "",
+              "side": "left",
+              "phrase": {
+                "en": "Left hand",
+                "th": ""
+              }
+            },
+            {
+              "id": "right",
+              "en": "Right",
+              "th": "",
+              "side": "right",
+              "phrase": {
+                "en": "Right hand",
+                "th": ""
+              }
+            }
+          ]
         },
         {
           "id": "leg",
           "label": {
             "en": "Leg",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "left",
+              "en": "Left",
+              "th": "",
+              "side": "left",
+              "phrase": {
+                "en": "Left leg",
+                "th": ""
+              }
+            },
+            {
+              "id": "right",
+              "en": "Right",
+              "th": "",
+              "side": "right",
+              "phrase": {
+                "en": "Right leg",
+                "th": ""
+              }
+            }
+          ]
         },
         {
           "id": "foot",
           "label": {
             "en": "Foot",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "left",
+              "en": "Left",
+              "th": "",
+              "side": "left",
+              "phrase": {
+                "en": "Left foot",
+                "th": ""
+              }
+            },
+            {
+              "id": "right",
+              "en": "Right",
+              "th": "",
+              "side": "right",
+              "phrase": {
+                "en": "Right foot",
+                "th": ""
+              }
+            }
+          ]
         },
         {
           "id": "neck",
@@ -629,14 +1208,74 @@
           "label": {
             "en": "Throat",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "dry",
+              "en": "Dry",
+              "th": "",
+              "phrase": {
+                "en": "Dry throat",
+                "th": ""
+              }
+            },
+            {
+              "id": "sore",
+              "en": "Sore",
+              "th": "",
+              "phrase": {
+                "en": "Sore throat",
+                "th": ""
+              }
+            },
+            {
+              "id": "mucus",
+              "en": "Mucus",
+              "th": "",
+              "phrase": {
+                "en": "Mucus in my throat",
+                "th": ""
+              }
+            },
+            {
+              "id": "saliva",
+              "en": "Saliva",
+              "th": "",
+              "phrase": {
+                "en": "Too much saliva in my throat",
+                "th": ""
+              }
+            }
+          ]
         },
         {
           "id": "eyes",
           "label": {
             "en": "Eyes",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "left",
+              "en": "Left",
+              "th": "",
+              "side": "left",
+              "phrase": {
+                "en": "Left eye",
+                "th": ""
+              }
+            },
+            {
+              "id": "right",
+              "en": "Right",
+              "th": "",
+              "side": "right",
+              "phrase": {
+                "en": "Right eye",
+                "th": ""
+              }
+            }
+          ]
         },
         {
           "id": "face",
@@ -650,7 +1289,29 @@
           "label": {
             "en": "Ears",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "left",
+              "en": "Left",
+              "th": "",
+              "side": "left",
+              "phrase": {
+                "en": "Left ear",
+                "th": ""
+              }
+            },
+            {
+              "id": "right",
+              "en": "Right",
+              "th": "",
+              "side": "right",
+              "phrase": {
+                "en": "Right ear",
+                "th": ""
+              }
+            }
+          ]
         },
         {
           "id": "mouth",
@@ -664,14 +1325,58 @@
           "label": {
             "en": "Shoulder",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "left",
+              "en": "Left",
+              "th": "",
+              "side": "left",
+              "phrase": {
+                "en": "Left shoulder",
+                "th": ""
+              }
+            },
+            {
+              "id": "right",
+              "en": "Right",
+              "th": "",
+              "side": "right",
+              "phrase": {
+                "en": "Right shoulder",
+                "th": ""
+              }
+            }
+          ]
         },
         {
           "id": "hip",
           "label": {
             "en": "Hip",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "left",
+              "en": "Left",
+              "th": "",
+              "side": "left",
+              "phrase": {
+                "en": "Left hip",
+                "th": ""
+              }
+            },
+            {
+              "id": "right",
+              "en": "Right",
+              "th": "",
+              "side": "right",
+              "phrase": {
+                "en": "Right hip",
+                "th": ""
+              }
+            }
+          ]
         }
       ]
     },
@@ -752,7 +1457,27 @@
           "label": {
             "en": "Toilet",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "urinate",
+              "en": "Urinate",
+              "th": "",
+              "phrase": {
+                "en": "Toilet, to urinate",
+                "th": ""
+              }
+            },
+            {
+              "id": "bowel",
+              "en": "Bowel",
+              "th": "",
+              "phrase": {
+                "en": "Toilet, bowel movement",
+                "th": ""
+              }
+            }
+          ]
         },
         {
           "id": "home",
@@ -852,7 +1577,38 @@
           "label": {
             "en": "Turn me",
             "th": ""
-          }
+          },
+          "specifics": [
+            {
+              "id": "to_the_left",
+              "en": "To the left",
+              "th": "",
+              "phrase": {
+                "en": "Turn me to the left",
+                "th": ""
+              },
+              "side": "left"
+            },
+            {
+              "id": "to_the_right",
+              "en": "To the right",
+              "th": "",
+              "phrase": {
+                "en": "Turn me to the right",
+                "th": ""
+              },
+              "side": "right"
+            },
+            {
+              "id": "on_my_back",
+              "en": "On my back",
+              "th": "",
+              "phrase": {
+                "en": "Turn me onto my back",
+                "th": ""
+              }
+            }
+          ]
         },
         {
           "id": "light_on",

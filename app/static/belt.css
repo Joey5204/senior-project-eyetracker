@@ -1,0 +1,63 @@
+/* ---- conveyor-belt layout: two vertical belts (categories left, video controls / words right), the video in the middle is the rest area ---- */
+.belt-col, #belt-speed { display: none; }
+body.belt #stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+body.belt #cats, body.belt #words, body.belt #strip { display: none; }
+body.belt .bar-btn { display: none; }
+body.belt #belt-left { grid-column: 1; grid-row: 1; }
+body.belt #center { grid-column: 2; grid-row: 1; }
+body.belt #belt-right { grid-column: 3; grid-row: 1; }
+body.belt .belt-col { display: grid; min-height: 0; min-width: 0; gap: var(--gap); position: relative; }
+body.belt #video-box { width: min(100cqw, calc((100cqh - 1.4em - 2 * var(--gap)) * 16 / 9)); }
+body.belt #video-box iframe { pointer-events: none; }
+body.belt #belt-speed { display: block; position: absolute; right: 12px; top: 8px; z-index: 3; color: var(--muted); font-size: 14px; pointer-events: none; }
+/* the video is the rest area: a little dimmer while the belts are awake */
+body.belt #center { transition: opacity 0.3s; }
+body.belt.belt-awake #center { opacity: 0.6; }
+
+/* left column: one belt over the whole height */
+#belt-left { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+#belt-left .belt-track { grid-row: 1; grid-column: 1; }
+#belt-left .belt-wake { grid-row: 1; z-index: 3; align-self: center; justify-self: center; text-align: center; padding: 12px 18px; border-radius: 14px;
+  background: rgba(15, 20, 29, 0.85); color: var(--text); font-size: clamp(16px, 1.8vw, 30px); font-weight: 700; pointer-events: none; }
+body.belt.belt-awake .belt-wake { display: none; }
+#belt-left .belt-wake { grid-column: 1; }
+/* asleep: the belts stand still and are dimmed; the left one invites a look */
+body.belt:not(.belt-awake) #belt-left .belt-track { opacity: 0.5; }
+
+/* right column: one belt over the whole height (video controls + Emergency + Stop belt, or the words) */
+#belt-right { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+#belt-right .belt-track { grid-row: 1; grid-column: 1; }
+/* the video buttons of the grid layout are not used here: the same actions are items of the right belt */
+body.belt #video-controls { display: none; }
+#belt-right.stopped .belt-track { box-shadow: inset 0 0 0 4px #f59e0b; }
+
+.belt-track { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: 18px; background: #121823; }
+.belt-caption { position: absolute; left: 12%; right: 12%; top: 6px; background: rgba(15,20,29,.85); border-radius: 10px; padding: 2px 6px; z-index: 3; text-align: center; font-weight: 700; color: var(--muted); font-size: clamp(14px, 1.5vw, 24px); pointer-events: none; }
+.belt-caption:empty { display: none; }
+.belt-item {
+  position: absolute; left: 0; right: 0; top: 0; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 0 10px; border-radius: 18px; background: var(--tile); border: 6px solid #121823;
+  font-size: clamp(16px, 2vw, 38px); font-weight: 700; line-height: 1.1; overflow-wrap: anywhere;
+  will-change: transform; white-space: pre-line;
+}
+.belt-item.cat { box-shadow: inset 0 -10px 0 hsl(var(--hue), 70%, 55%); }
+.belt-item.current { outline: 4px solid var(--accent); outline-offset: -4px; }
+.belt-item.back, .belt-item.speed { background: #2a3447; }
+.belt-item.speak, .belt-item.clear { background: #1f3b63; }
+.belt-item.general { background: #2a3447; }
+.belt-item.video { background: #1f3b63; }
+.belt-item.sos { background: #8b1e1e; }
+.belt-item.stop { background: #5b4a12; }
+
+/* the selection area: a fixed frame at mid-height (never aimed at): the belt of the side being looked at stops and the ring fills on the item here */
+.belt-zone { position: absolute; left: 0; right: 0; border: 4px solid var(--accent); border-radius: 22px; pointer-events: none; opacity: 0.85; z-index: 1; box-sizing: border-box; }
+.belt-zone.engaged { border-width: 6px; background: rgba(53, 208, 255, 0.10); opacity: 1; }
+.belt-pick.target { position: absolute; left: 0; z-index: 2; background: transparent; border-radius: 22px; }
+.belt-pick.target.dwelling { background: rgba(53, 208, 255, 0.14); }
+.belt-pick.target.picked { background: rgba(74, 222, 128, 0.35); }
+.belt-pick.target::after { width: min(50%, 120px); }
+
+body.belt #help-alert { flex-direction: row-reverse; align-items: stretch; gap: 0; }
+body.belt #help-text { flex: 1; display: flex; align-items: center; justify-content: center; padding: 4vw; }
+body.belt #help-cancel { width: 50vw; height: auto; border-radius: 0; font-size: clamp(30px, 5vw, 72px); }

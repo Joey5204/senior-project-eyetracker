@@ -126,6 +126,35 @@ How the Orlosky 3D tracker works:
   whole page.
 - **Status (Worked in tests with a simulated eye; not yet judged on the real tracker).**
 
+### 9. Submenus: optional specifics for a word, and a required next step
+- **Problem:** many words need one more detail (water: cold or warm? ears: which one? pain: where?). A second
+  mandatory level for every word would slow down everything.
+- **Redesign (2026-12-11):** the first version was a small bar near the bottom of the video. It is now a big,
+  high-contrast panel that is aimed with **left and right gaze only**; the centre of the screen is a dead zone
+  that never selects anything.
+  - **Overlay (`specifics`, optional):** after a word is chosen as usual it appears for `dwell.submenu_ms`
+    (7 s). Ears -> a big **Left** on the left and a big **Right** on the right. **Ignoring it, or looking at
+    the middle, keeps the plain word ("Ears" = both).** Looking at an option (2.5 s) replaces the word by the
+    phrase ("Left ear") and speaks it. More than two options are placed in columns (half left, half right, an
+    option may say `"side": "left"|"right"`).
+  - **Required step (`then`):** for words that take a detail, like **Pain** and **Itch**. The word is not added
+    yet; the panel stays until a body part or **General** is looked at ("Pain in my head" / "Pain"), or it is
+    cancelled with Cancel, Clear or Esc (then nothing is added). Emergency stays reachable. A part can chain into
+    a Left/Right overlay (Arm -> "Pain in my arm", then Left -> "Pain in my left arm").
+- **Layouts:** grid and conveyor belt: a panel over the stage with columns by x only (Cancel | options | dead
+  centre | options | Emergency); the bar's own Emergency/Clear stay usable. Side-to-side: the panel sits over
+  strip zones 0 .. n-2 and goes through `sideTarget()` (zone hysteresis and settle apply); the last zone stays
+  the real Emergency zone; a step has Cancel in zone 0 and pages with More when the options do not fit.
+- **Data decisions:** ears, eyes, arm, hand, leg, foot, shoulder, hip: Left / Right. Uncomfortable lost
+  "too hot" and "too cold" (they are words of their own). Pain left the overlay (it is a required step now).
+  Itch got the same step. Other words keep their options (water, food, medicine, pillow, fan, throat, toilet,
+  turn me).
+- **Audio:** no clips were generated (no internet in the build environment). Refined phrases ask for
+  `audio/<lang>/<word>__<option>.mp3` (chained: `<word>__<option>__<option>.mp3`); a missing file triggers the
+  existing fall-back to the browser's speech. `make_audio.py` creates them, also for `then`.
+- **Status (Worked in headless-Chrome tests with a simulated pointer and simulated gaze, grid, side and belt;
+  not tried on the real tracker).**
+
 ---
 
 ## Hardware finding: IR LED reflections
@@ -202,3 +231,69 @@ the pupil.
 - **Not tested on a Raspberry Pi yet.**
 
 ---
+
+---
+
+## Conveyor-belt layout (2026-12-11, redesigned; 2026-12-12 x-only gaze, right side as a belt)
+
+- **Problem:** the grid needs aiming at one of many boxes and the side strip needs a reliable left-right sweep. A
+  person with very coarse gaze or very low dexterity may manage neither. The first belt version still needed the gaze
+  y to stay inside a mid-height frame.
+- **Solution:** the choices move and the target stays still, and only the gaze x matters (like the side layout). Two
+  vertical belts follow the grid: categories on the left, the video (rest area) in the middle, on the right a belt of the
+  video controls + Emergency + Stop belt, replaced by the words of the picked category (a second belt, Back first and
+  Emergency last). Looking anywhere in the left or right column stops that belt and fills the dwell ring on the item at
+  the fixed, highlighted selection spot. The ring belongs to one item (an item change restarts it), and after a selection
+  the gaze must leave the column once. Rest/wake as in the side layout. Words with a required follow-up (`then`) show
+  their options as the next step.
+- **Decisions:** Emergency is an item of the right belts (video, words, then) instead of a fixed button; at rest the right
+  belt is parked on Emergency. Rest is the default: both belts stand still until a glance at either side; they then run
+  until **Stop belt**, which puts both belts back to rest like the side layout (the gaze must leave once before it can
+  wake again). Speed is a multiplier (1x default, 0.25 steps,
+  0.25x to 3x), time per item = `base_ms` / speed; the old stored `beltMs` is ignored.
+- **How to open:** `?layout=belt`, the **B** key, or `python start.py --belt`. Settings are in `vocab.json` under `"belt"`
+  (see `app/README.md`). Code: `app/static/belt.js` and `belt.css`, with small hooks in `app.js` (Echo exports, sleep on leaving).
+- **Tested:** headless Chromium with simulated gaze (`POST /api/gaze`): rest, wake, x-only selection at the top and the
+  bottom of the left and the right column, belt stops under the gaze, middle selects nothing, Stop belt = rest, words
+  belt without fixed Back/Emergency, Emergency in rest/video/words belt, `then` step (stub data), speed labels, limits and
+  migration of old stored values. **Not tested:** real tracker, real patient, the YouTube video (no internet here: the video
+  items were only checked to run without errors), the `specifics` overlay. **Limits:** looking at the right column
+  for the dwell time selects whatever item is at the spot (including in rest, e.g. while watching the video from the
+  right side); a long category takes a full cycle (about 40 s at 1x); Thai labels fall back to English where empty.
+
+## Vocabulary customization (caretaker page)
+
+- **Why:** customization (and localization) was the most requested feature. A caretaker must be able to
+  reorder, add, edit, hide and delete words, phrases and categories in English and Thai without editing JSON.
+- **Decision: override file, not editing `vocab.json`.** Changes are stored in `app/user_vocab.json`
+  (git-ignored) and merged over the defaults in `/api/vocab`. The defaults keep their structure, "Reset" is
+  deleting one file, and an updated `vocab.json` still shows through. Deleting a built-in item hides it.
+- **Safety:** the server (`app/customize.py`) accepts JSON only, whitelists fields, limits text to 60
+  characters, checks ids against `[A-Za-z0-9_-]`, never uses user text in a path, writes atomically (temp file +
+  rename) and ignores unusable parts of a damaged file, so the patient screen always works.
+- **Audio:** saved clips exist only for built-in words. Custom or edited text is flagged `tts_only` and spoken by
+  the browser voice (`en-US` / `th-TH`). `make_audio.py` could not be extended for this, since the clips are
+  built from `vocab.json` and need internet (not run here). Thai browser voices vary by device.
+- **Refresh:** `/api/vocab` has a `version` hash; the patient page polls `/api/vocab/version` every 4 s and
+  updates in place (no reload, so the audio permission and the sentence survive).
+- **Tested:** curl (valid and invalid input, corrupt/missing file, reset) and a headless Chromium run of
+  `/customize` plus the main page. Not tested: real Thai speech output, gaze mode with a changed vocabulary,
+  the side-to-side layout after a change (code path shared, `renderAll` is used).
+
+### Customizing submenus (caretaker page)
+- **What:** each word on `/customize` has an expandable **Submenu** section. The caretaker can see the word's
+  options (`specifics` overlay or `then` step), edit the text (en/th) and the spoken phrase of each, add, delete
+  (built-in: hide, can be shown again), reorder, edit or hide the General (`none`) option of a step, switch a
+  submenu off, create one for a word that has none (kind: optional choice or required step) or restore the built-in one.
+- **Storage:** `"sub"` inside the word entry of `user_vocab.json` (`off`, `type`, `order`, `opts`, `none`; built-in
+  options only store what differs, so a changed `vocab.json` still shows through). Changing the kind drops the
+  built-in options. Ops: `set_submenu`, `add_option`, `edit_option`, `delete_option`, `move_option`, `edit_none`.
+- **Safety:** same rules as words (JSON only, field whitelist, ids, 60 characters, control characters stripped).
+  Visible options are capped at 6 (specifics) / 12 (step), 30 stored per word; after every edit the merged
+  vocabulary is run through `sanitize_specifics` and the request is refused if it would change anything.
+- **Audio:** an edited or new option carries `tts_only: ["en","th"]` (languages whose text differs from the saved
+  clip). `sanitize_specifics` keeps that field. `submenu.js` must read it in `refined()` (one condition, see the
+  report of this change); until then the patient screen asks for `<word>__<option>.mp3` first and falls back to speech
+  only when the clip is missing.
+- **Limits:** the Left/Right follow-up of a step option (Arm -> Left/Right) is kept as built but not editable; an
+  option's `side` is kept for built-in ones and not settable for new ones.

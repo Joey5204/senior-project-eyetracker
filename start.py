@@ -64,6 +64,8 @@ def main():
     ap.add_argument("--no-browser", action="store_true", help="do not open the browser")
     ap.add_argument("--side", action="store_true",
                     help="open the side-to-side layout (for people who can only look left and right)")
+    ap.add_argument("--belt", action="store_true",
+                    help="open the conveyor-belt layout (items slide through one pick zone)")
     ap.add_argument("--tracker", default=str(TRACKER), help="path to the tracker script")
     args = ap.parse_args()
 
@@ -100,6 +102,8 @@ def main():
             params.append("mode=gaze")
         if args.side:
             params.append("layout=side")
+        elif args.belt:
+            params.append("layout=belt")
         url = f"http://localhost:{args.port}/" + ("?" + "&".join(params) if params else "")
         if not args.no_tracker:
             print("[start] starting the eye tracker: pick the camera and click Start Camera.")

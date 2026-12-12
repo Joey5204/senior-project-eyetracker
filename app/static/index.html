@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Eye Communicator</title>
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/submenu.css">
+  <link rel="stylesheet" href="/static/belt.css">
 </head>
 <body>
   <header id="bar">
@@ -43,8 +45,9 @@
   <footer id="status">
     <span id="mode-badge"></span>
     <span id="calib-badge"></span>
-    <span id="hint">G: mouse/gaze &middot; C: calibrate &middot; S: layout &middot; V: videos &middot; L: language &middot; F: fullscreen</span>
+    <span id="hint">G: mouse/gaze &middot; C: calibrate &middot; S: side layout &middot; B: conveyor belt &middot; V: videos &middot; L: language &middot; F: fullscreen</span>
     <button id="btn-layout">Side-to-side (S)</button>
+    <button id="btn-belt">Conveyor belt (B)</button>
     <button id="btn-video">Videos (V)</button>
     <button id="btn-calib">Calibrate (C)</button>
     <button id="btn-lang" hidden></button>
@@ -84,6 +87,8 @@
 
   <div id="start" role="button" tabindex="0"><span id="start-text"></span></div>
 
+  <script src="/static/submenu.js"></script>
+  <script src="/static/belt.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
